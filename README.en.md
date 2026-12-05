@@ -6,6 +6,8 @@ A lightweight Android IPTV player for **M3U playlists** and **XMLTV EPG**, built
 
 > **This repository contains no playlist, channel list or EPG endpoint.** On first launch, open Settings and enter **your own** M3U URL. This is a player only: it does not provide, host or distribute any content.
 
+**Download:** [latest APK](https://github.com/finebear-lang/iptv-player-android/releases/latest) — requires Android 6.0 or newer (see below)
+
 ![Main screen](screenshots/app1.png)
 
 ## Requirements
