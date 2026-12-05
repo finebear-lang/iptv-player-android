@@ -25,6 +25,14 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    // 产物固定命名：纯净版 = FatCat-IPTV-<版本>.apk
+    // 私人版（android-app）命名不同：facai-tv-<版本>.apk，两版绝不能混
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            output.outputFileName = "FatCat-IPTV-${variant.versionName}.apk"
+        }
+    }
 }
 
 dependencies {
