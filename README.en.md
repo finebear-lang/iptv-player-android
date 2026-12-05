@@ -1,0 +1,122 @@
+# FatCat IPTV Player (Android)
+
+[中文说明](README.md) | English
+
+A lightweight Android IPTV player for **M3U playlists** and **XMLTV EPG**, built for TV boxes, tablets and phones — driven by a remote control or by touch.
+
+> **This repository contains no playlist, channel list or EPG endpoint.** On first launch, open Settings and enter **your own** M3U URL. This is a player only: it does not provide, host or distribute any content.
+
+![Main screen](screenshots/app1.png)
+
+## Requirements
+
+**Android 6.0 (API 23) or newer.** Older versions fail to install with a bare "App not installed".
+
+The floor comes from the player engine, not the UI: Media3 / ExoPlayer 1.11 itself requires API 23.
+
+**Android 4.x TVs are not supported.** Beyond not installing, they generally cannot play this kind of content:
+
+- 4.x-era SoCs have no HEVC hardware decoding, so H.265 channels give a black screen or audio only
+- Android 4.4 and below do not enable TLS 1.2 by default, so HTTPS playlists fail the handshake
+- Old chipsets drop frames decoding 1080p HLS
+
+If you are stuck on a 4.x TV, an Android 9+ box (a few dozen dollars, with HEVC hardware decoding) is far cheaper than porting this app backwards.
+
+## Features
+
+- **M3U subscriptions** — standard M3U / M3U8 playlists, grouped by `group-title`
+- **XMLTV EPG** — programme guide linked to the channel list, switchable by date
+- **Search** — filter by channel or group name as you type
+- **Player** — Media3 ExoPlayer with HLS, automatic retry on failure
+- **Responsive layout** — two columns on phones, three on tablets and TV; player goes fullscreen
+- **Remote-friendly** — focus highlight and D-pad navigation throughout
+- **Dead-source filtering** — skips obviously invalid entries so the list stays usable
+- **Local cache** — playlists and EPG cached for a fast cold start
+- **AI programme summaries** (optional) — long-press a programme for a one-line summary from Grok
+
+## AI programme summaries (Grok API)
+
+EPG descriptions are usually either a wall of marketing copy or empty. Long-press any programme and the app sends its title and description to Grok, which returns a summary under 40 characters. Results are cached per programme, so each one is billed once.
+
+Setup:
+
+1. Create an API key at [console.x.ai](https://console.x.ai) (starts with `xai-`)
+2. In the app: Settings → `Grok API Key` → save
+3. Long-press a programme in the EPG list
+
+Implementation notes: uses xAI's **Responses API** (`https://api.x.ai/v1/responses`) with `grok-4.20-non-reasoning`. That model is deliberately non-reasoning — a one-line summary should not wait on chain-of-thought — and costs $1.25/M input tokens, $2.50/M output. The key lives in local `SharedPreferences`, requests go only to `api.x.ai` with no relay in between. Leave the field blank and the feature is inert; everything else keeps working.
+
+<img src="screenshots/ai-summary.png" width="300" alt="Long-press a programme to get an AI summary">
+
+## Screenshots
+
+| Channel list | Player |
+|---|---|
+| ![list](screenshots/app1.png) | ![player](screenshots/app3.png) |
+
+## Build
+
+Requires **JDK 17** and the **Android SDK** (compileSdk 36).
+
+```bash
+git clone https://github.com/finebear-lang/iptv-player-android.git
+cd iptv-player-android
+
+# Point Gradle at your SDK
+echo "sdk.dir=/path/to/Android/Sdk" > local.properties
+
+./gradlew assembleDebug
+# Output: app/build/outputs/apk/debug/app-debug.apk
+```
+
+Install to a device:
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Usage
+
+1. Launch the app — it opens Settings automatically on first run
+2. Enter your M3U playlist URL (e.g. `https://example.com/playlist.m3u`)
+3. Optional: enter an EPG URL (XMLTV format, e.g. `https://example.com/epg.xml`)
+4. Save, go back, and the list loads
+
+Playlist and EPG URLs are stored only in local `SharedPreferences`; they are never uploaded anywhere.
+
+## Project layout
+
+```
+app/src/main/java/com/iptv/player/
+├── MainActivity.java     channel list, groups, search
+├── PlayerActivity.java   player (Media3)
+├── EpgActivity.java      programme guide
+├── SettingsActivity.java playlist and key settings
+├── AboutActivity.java    about screen
+├── M3uParser.java        M3U parsing + dead-source filtering
+├── EpgParser.java        XMLTV parsing
+├── Loader.java           network fetch + local cache
+├── GrokClient.java       Grok API calls (programme summaries)
+├── Store.java            preferences storage
+└── *Adapter.java         list adapters
+```
+
+## Tech stack
+
+- Java 17 / AndroidX
+- Media3 ExoPlayer 1.11.1 (including HLS)
+- Gson 2.11 (parsing Grok API responses)
+- AppCompat + Material + RecyclerView
+- minSdk 23 (Android 6.0) / targetSdk 35
+
+## Acknowledgements
+
+- [akiralereal/iptv](https://github.com/akiralereal/iptv) (GPL-3.0) — the M3U and XMLTV field conventions in this client were written against the output format of self-hosted distribution systems like this one. This project is an independent implementation and contains none of its code. If you need a server to produce your own playlist URL, deploy one separately.
+
+## Disclaimer
+
+This project is a **player client** only. It does not include, store or distribute any audio, video or playlist source. Users must supply their own lawful sources and are responsible for compliance with local law. The author is not responsible for any third-party content.
+
+## License
+
+[MIT](LICENSE)

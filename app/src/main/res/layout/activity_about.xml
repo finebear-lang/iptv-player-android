@@ -56,6 +56,15 @@
             android:text="自研安卓通吃版\n支持手机 / 平板 / 电视\n频道订阅 · 节目单 · 直播" />
 
         <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:textColor="@color/text2"
+            android:textSize="13sp"
+            android:gravity="center"
+            android:text="系统要求：Android 6.0 及以上\nH.265 频道需设备支持 HEVC 硬解" />
+
+        <TextView
             android:id="@+id/aboutBackBtn"
             android:layout_width="240dp"
             android:layout_height="wrap_content"
