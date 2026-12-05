@@ -13,14 +13,18 @@ import java.util.List;
 
 public class ProgramAdapter extends RecyclerView.Adapter<ProgramAdapter.VH> {
     public interface OnPlay { void onPlay(Channel ch); }
+    /** 长按节目：触屏长按 / 遥控器长按 OK，用于生成 AI 摘要。 */
+    public interface OnLongPress { void onLongPress(Program p); }
 
     private List<Program> data;
     private Channel channel;
     private final OnPlay cb;
+    private final OnLongPress longCb;
 
-    public ProgramAdapter(List<Program> data, OnPlay cb) {
+    public ProgramAdapter(List<Program> data, OnPlay cb, OnLongPress longCb) {
         this.data = data;
         this.cb = cb;
+        this.longCb = longCb;
     }
 
     public void setData(List<Program> data, Channel ch) {
@@ -46,6 +50,11 @@ public class ProgramAdapter extends RecyclerView.Adapter<ProgramAdapter.VH> {
         h.title.setText(p.title);
         h.desc.setText(p.desc);
         h.itemView.setOnClickListener(v -> { if (channel != null) cb.onPlay(channel); });
+        h.itemView.setOnLongClickListener(v -> {
+            if (longCb == null) return false;
+            longCb.onLongPress(p);
+            return true;
+        });
     }
 
     @Override

@@ -62,6 +62,35 @@
             android:background="@drawable/item_bg"
             android:padding="12dp"
             android:layout_marginTop="8dp"
+            android:layout_marginBottom="20dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Grok API Key（可选，用于节目单 AI 摘要）"
+            android:textColor="@color/text2"
+            android:textSize="14sp" />
+
+        <EditText
+            android:id="@+id/grokEdit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="xai-…（在 console.x.ai 生成）"
+            android:textColor="@color/text"
+            android:textColorHint="@color/text2"
+            android:textSize="13sp"
+            android:inputType="textVisiblePassword"
+            android:background="@drawable/item_bg"
+            android:padding="12dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="6dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Key 只保存在本机，节目单长按可出摘要。留空则关闭该功能。"
+            android:textColor="@color/text2"
+            android:textSize="11sp"
             android:layout_marginBottom="24dp" />
 
         <TextView

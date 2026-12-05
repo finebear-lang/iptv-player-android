@@ -98,7 +98,7 @@ public class EpgActivity extends AppCompatActivity {
             i.putExtra("url", ch.url);
             i.putExtra("id", ch.id);
             startActivity(i);
-        });
+        }, this::askSummary);
         progList.setAdapter(programAdapter);
 
         // 搜索框：在当前分组内过滤
@@ -152,7 +152,60 @@ public class EpgActivity extends AppCompatActivity {
         java.text.SimpleDateFormat mdFmt = new java.text.SimpleDateFormat("MM月dd日", java.util.Locale.getDefault());
         String md = mdFmt.format(selectedDate.getTime());
         String label = dayStr.equals(day.format(java.util.Calendar.getInstance().getTime())) ? "今天" : md;
-        ((TextView) findViewById(R.id.epgHint)).setText(label + " " + forCh.size() + " 个节目 · 点节目可直接观看");
+        ((TextView) findViewById(R.id.epgHint)).setText(label + " " + forCh.size() + " 个节目 · 点节目可直接观看 · 长按出 AI 摘要");
         programAdapter.setData(forCh, ch);
+    }
+
+    /** 长按节目：用 Grok 生成一句话摘要。 */
+    private void askSummary(final Program p) {
+        final String apiKey = Store.grokKey(this);
+        if (apiKey.isEmpty()) {
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("未配置 Grok API Key")
+                    .setMessage("节目单 AI 摘要需要 xAI 的 API Key，在「设置」里填入后可用。\n\n"
+                            + "Key 只保存在本机，请求只发往 api.x.ai。")
+                    .setPositiveButton("去设置", (d, w) ->
+                            startActivity(new Intent(this, SettingsActivity.class)))
+                    .setNegativeButton("取消", null)
+                    .show();
+            return;
+        }
+
+        final String cacheKey = p.channelId + "|" + p.start;
+        String cached = Store.summary(this, cacheKey);
+        if (!cached.isEmpty()) {
+            showTextDialog(p.title, cached);
+            return;
+        }
+
+        final androidx.appcompat.app.AlertDialog dlg =
+                new androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle(p.title)
+                        .setMessage("正在让 Grok 生成摘要…")
+                        .setNegativeButton("关闭", null)
+                        .create();
+        dlg.show();
+
+        GrokClient.summarize(p, apiKey, (summary, error) -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (summary != null && !summary.isEmpty()) {
+                Store.saveSummary(this, cacheKey, summary);
+                if (dlg.isShowing()) dlg.setMessage(summary);
+                else showTextDialog(p.title, summary);
+            } else {
+                String msg = "生成失败：" + (error == null ? "未知错误" : error)
+                        + "\n\n请检查设置里的 Key 是否正确，以及本机能否访问 api.x.ai。";
+                if (dlg.isShowing()) dlg.setMessage(msg);
+                else showTextDialog("生成失败", msg);
+            }
+        });
+    }
+
+    private void showTextDialog(String title, String msg) {
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(title)
+                .setMessage(msg)
+                .setPositiveButton("关闭", null)
+                .show();
     }
 }

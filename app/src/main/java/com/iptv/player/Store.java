@@ -31,6 +31,24 @@ public class Store {
         prefs(c).edit().putString("m3u", m3u).putString("epg", epg).apply();
     }
 
+    /** xAI API Key，用于节目单 AI 摘要。留空则该功能不可用。 */
+    public static String grokKey(Context c) {
+        return prefs(c).getString("grokKey", "");
+    }
+
+    public static void saveGrokKey(Context c, String key) {
+        prefs(c).edit().putString("grokKey", key).apply();
+    }
+
+    /** 摘要缓存，按 频道ID+开始时间 做键，避免同一节目反复调用 API。 */
+    public static String summary(Context c, String key) {
+        return prefs(c).getString("sum_" + key, "");
+    }
+
+    public static void saveSummary(Context c, String key, String text) {
+        prefs(c).edit().putString("sum_" + key, text).apply();
+    }
+
     public static File cache(Context c, String name) {
         return new File(c.getCacheDir(), name);
     }

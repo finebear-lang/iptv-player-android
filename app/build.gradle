@@ -10,8 +10,8 @@ android {
         applicationId 'com.iptv.player'
         minSdk 23
         targetSdk 35
-        versionCode 5
-        versionName '1.31'
+        versionCode 6
+        versionName '1.32'
     }
 
     buildTypes {
@@ -35,4 +35,5 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer-hls:1.11.1'
     implementation 'androidx.media3:media3-ui:1.11.1'
     implementation 'androidx.media3:media3-common:1.11.1'
+    implementation 'com.google.code.gson:gson:2.11.0'
 }

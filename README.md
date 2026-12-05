@@ -16,6 +16,19 @@
 - **遥控器友好**：焦点高亮、方向键操作
 - **坏源过滤**：自动跳过明显的无效条目，避免列表被垃圾源污染
 - **本地缓存**：订阅与 EPG 缓存在本地，冷启动更快
+- **AI 节目摘要**（可选）：长按节目，用 Grok API 把节目简介压成一句中文
+
+## AI 节目摘要（Grok API）
+
+节目单里的简介经常是一长串宣传文案，或者干脆是空的。长按任意节目，App 会把标题和原简介发给 Grok，返回一句 40 字以内的中文概括，按节目缓存，同一个节目只调用一次。
+
+配置方式：
+
+1. 在 [console.x.ai](https://console.x.ai) 生成 API Key（`xai-` 开头）
+2. App 内「设置」→ 填入 `Grok API Key` → 保存
+3. 节目单里长按节目
+
+实现说明：走 xAI 的 **Responses API**（`https://api.x.ai/v1/responses`），模型 `grok-4.1-fast`（非推理型，摘要这种短任务不该等推理）。Key 存在本机 `SharedPreferences`，请求只发往 `api.x.ai`，不经过任何中转。留空则不启用该功能，其余功能完全不受影响。
 
 ## 截图
 
@@ -65,6 +78,7 @@ app/src/main/java/com/iptv/player/
 ├── M3uParser.java        M3U 解析 + 坏源过滤
 ├── EpgParser.java        XMLTV 解析
 ├── Loader.java           网络抓取 + 本地缓存
+├── GrokClient.java       Grok API 调用（节目摘要）
 ├── Store.java            偏好设置存储
 └── *Adapter.java         列表适配器
 ```
@@ -73,6 +87,7 @@ app/src/main/java/com/iptv/player/
 
 - Java 17 / AndroidX
 - Media3 ExoPlayer 1.11.1（含 HLS）
+- Gson 2.11（解析 Grok API 响应）
 - AppCompat + Material + RecyclerView
 - minSdk 23（Android 6.0）/ targetSdk 35
 
