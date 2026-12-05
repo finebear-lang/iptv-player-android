@@ -26,7 +26,8 @@ import java.nio.charset.StandardCharsets;
 public class GrokClient {
 
     private static final String ENDPOINT = "https://api.x.ai/v1/responses";
-    private static final String MODEL = "grok-4.1-fast";
+    /** 非推理型：摘要这种短任务不该等思维链。输入 $1.25 / 输出 $2.50 每百万 token。 */
+    private static final String MODEL = "grok-4.20-non-reasoning";
 
     private static final String INSTRUCTIONS =
             "你是电视节目单助手。用户会给你一条节目的标题和原简介。"

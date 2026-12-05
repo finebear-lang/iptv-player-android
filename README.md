@@ -22,13 +22,15 @@
 
 节目单里的简介经常是一长串宣传文案，或者干脆是空的。长按任意节目，App 会把标题和原简介发给 Grok，返回一句 40 字以内的中文概括，按节目缓存，同一个节目只调用一次。
 
+<img src="screenshots/ai-summary.png" width="300" alt="长按节目触发 AI 摘要">
+
 配置方式：
 
 1. 在 [console.x.ai](https://console.x.ai) 生成 API Key（`xai-` 开头）
 2. App 内「设置」→ 填入 `Grok API Key` → 保存
 3. 节目单里长按节目
 
-实现说明：走 xAI 的 **Responses API**（`https://api.x.ai/v1/responses`），模型 `grok-4.1-fast`（非推理型，摘要这种短任务不该等推理）。Key 存在本机 `SharedPreferences`，请求只发往 `api.x.ai`，不经过任何中转。留空则不启用该功能，其余功能完全不受影响。
+实现说明：走 xAI 的 **Responses API**（`https://api.x.ai/v1/responses`），模型 `grok-4.20-non-reasoning`（非推理型，摘要这类短任务没必要等思维链，输入 $1.25 / 输出 $2.50 每百万 token）。Key 存在本机 `SharedPreferences`，请求只发往 `api.x.ai`，不经过任何中转。留空则不启用该功能，其余功能完全不受影响。
 
 ## 截图
 
