@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">发财猫视频</string>
+    <string name="channels">频道</string>
+    <string name="epg">节目单</string>
+    <string name="settings">设置</string>
+    <string name="loading">加载中…</string>
+    <string name="no_channels">没有频道，请检查订阅地址</string>
+</resources>

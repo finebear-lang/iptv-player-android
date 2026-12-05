@@ -1,0 +1,29 @@
+# Android / Gradle
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+/app/build/
+
+# 编译产物，不入库
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# 签名相关（绝不要提交）
+*.jks
+*.keystore
+*.p12
+key.properties
+keystore.properties
+
+# 混淆映射
+*.map
+mapping.txt
