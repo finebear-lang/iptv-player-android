@@ -76,6 +76,10 @@ app/src/main/java/com/iptv/player/
 - AppCompat + Material + RecyclerView
 - minSdk 23（Android 6.0）/ targetSdk 35
 
+## 致谢
+
+- [akiralereal/iptv](https://github.com/akiralereal/iptv) (GPL-3.0) —— 本项目的 M3U 与 XMLTV 解析、分组字段命名参考了这类自托管分发系统的输出格式。本项目为独立实现的客户端，不包含其任何代码。如需自建服务端产出订阅地址，请另行部署。
+
 ## 免责声明
 
 本项目仅是一个**播放器客户端**，不包含、不存储、不分发任何音视频内容或订阅源。使用者需自行准备合法的播放源，并自行承担遵守当地法律法规的责任。作者不对任何第三方内容负责。
