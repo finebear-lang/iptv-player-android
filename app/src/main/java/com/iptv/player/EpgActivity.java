@@ -96,6 +96,7 @@ public class EpgActivity extends AppCompatActivity {
             Intent i = new Intent(this, PlayerActivity.class);
             i.putExtra("name", ch.name);
             i.putExtra("url", ch.url);
+            i.putStringArrayListExtra("urls", new java.util.ArrayList<>(ch.urls));
             i.putExtra("id", ch.id);
             startActivity(i);
         }, this::askSummary);

@@ -59,6 +59,7 @@ public class MainActivity extends AppCompatActivity {
             Intent i = new Intent(this, PlayerActivity.class);
             i.putExtra("name", channel.name);
             i.putExtra("url", channel.url);
+            i.putStringArrayListExtra("urls", new java.util.ArrayList<>(channel.urls));
             i.putExtra("id", channel.id);
             startActivity(i);
         });

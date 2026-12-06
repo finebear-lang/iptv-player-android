@@ -1,13 +1,22 @@
 package com.iptv.player;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class M3uParser {
 
+    /**
+     * 解析订阅。同一个 tvg-id（没有则用 分组+名称）出现多次时**合并成一个频道**，
+     * 多个 URL 按清单顺序收进 Channel.urls，供播放页切换源。
+     * 这样列表里不会出现两条同名频道，坏源过滤仍然逐条生效。
+     */
     public static List<Channel> parse(String content) {
         List<Channel> list = new ArrayList<>();
         if (content == null) return list;
+        Map<String, Channel> built = new LinkedHashMap<>();
+
         String[] lines = content.split("\\r?\\n");
         String id = "", name = "", group = "", logo = "";
         for (String raw : lines) {
@@ -22,8 +31,20 @@ public class M3uParser {
                     if (c > 0) name = line.substring(c + 1).trim();
                 }
             } else if (!line.isEmpty() && !line.startsWith("#")) {
-                if (!name.isEmpty() && (line.startsWith("http://") || line.startsWith("https://")) && !isBadUrl(line)) {
-                    list.add(new Channel(id, name, group.isEmpty() ? "其他" : group, logo, line));
+                if (!name.isEmpty() && (line.startsWith("http://") || line.startsWith("https://"))
+                        && !isBadUrl(line)) {
+                    String g = group.isEmpty() ? "其他" : group;
+                    String key = id.isEmpty() ? (g + "|" + name) : id;
+                    Channel ch = built.get(key);
+                    if (ch == null) {
+                        List<String> urls = new ArrayList<>();
+                        urls.add(line);
+                        ch = new Channel(id, name, g, logo, urls);
+                        built.put(key, ch);
+                        list.add(ch);
+                    } else if (!ch.urls.contains(line)) {
+                        ch.urls.add(line);
+                    }
                 }
                 id = name = group = logo = "";
             }

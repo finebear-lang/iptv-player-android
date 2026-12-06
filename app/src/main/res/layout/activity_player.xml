@@ -23,27 +23,30 @@
         android:paddingBottom="16dp"
         android:background="@drawable/top_gradient">
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/playerTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:textColor="@color/text"
+            android:textSize="26sp"
+            android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/playerTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@color/text"
-                android:textSize="22sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/playerNow"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="@color/text2"
-                android:textSize="14sp" />
-        </LinearLayout>
+        <TextView
+            android:id="@+id/sourceBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="44dp"
+            android:gravity="center"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/btn_focus"
+            android:textColor="@color/text"
+            android:textSize="16sp"
+            android:focusable="true"
+            android:clickable="true"
+            android:text="换源" />
 
         <TextView
             android:id="@+id/fullscreenBtn"
@@ -55,9 +58,84 @@
             android:paddingEnd="16dp"
             android:background="@drawable/btn_focus"
             android:textColor="@color/text"
-            android:textSize="14sp"
+            android:textSize="16sp"
             android:focusable="true"
             android:clickable="true"
             android:text="全屏" />
+    </LinearLayout>
+
+    <!-- 节目信息条：当前节目 + 下一节目 -->
+    <LinearLayout
+        android:id="@+id/playerBottomBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:orientation="vertical"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingTop="32dp"
+        android:paddingBottom="48dp"
+        android:background="@drawable/bottom_gradient">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/playerNowLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/accent"
+                android:textSize="15sp"
+                android:text="正在播出" />
+
+            <TextView
+                android:id="@+id/playerNow"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:textColor="@color/text"
+                android:textSize="22sp"
+                android:maxLines="1"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/playerSource"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:textColor="@color/text2"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/playerNextLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/text2"
+                android:textSize="15sp"
+                android:text="下一节目" />
+
+            <TextView
+                android:id="@+id/playerNext"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:textColor="@color/text2"
+                android:textSize="17sp"
+                android:maxLines="1"
+                android:ellipsize="end" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>
