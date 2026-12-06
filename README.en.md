@@ -34,6 +34,8 @@ If you are stuck on a 4.x TV, an Android 9+ box (a few dozen dollars, with HEVC 
 - **Remote-friendly** — focus highlight and D-pad navigation throughout
 - **Dead-source filtering** — skips obviously invalid entries so the list stays usable
 - **Local cache** — playlists and EPG cached for a fast cold start
+- **Multi-source channels** — entries sharing a `tvg-id` merge into one channel holding all its URLs; the player shows a source switcher and falls back automatically after two failed retries
+- **Programme info bar** — the player shows the current and next programme from the EPG, limited to today's schedule
 - **AI programme summaries** (optional) — long-press a programme for a one-line summary from Grok
 
 ## AI programme summaries (Grok API)
@@ -110,6 +112,18 @@ app/src/main/java/com/iptv/player/
 - Gson 2.11 (parsing Grok API responses)
 - AppCompat + Material + RecyclerView
 - minSdk 23 (Android 6.0) / targetSdk 35
+
+## Changelog
+
+| When | Version | What changed |
+|---|---|---|
+| 2026-12-06 16:22 | **1.34** | Multi-source channels with source switching; player info bar (current / next programme); larger player text; Media3's built-in controller disabled |
+| 2026-12-05 19:26 | 1.33 | APK now named `FatCat-IPTV-<version>.apk` so it cannot be confused with the private build |
+| 2026-12-05 19:14 | 1.33 | System requirement documented in README and About screen; English README added |
+| 2026-12-05 18:33 | 1.32 | Summary model corrected to `grok-4.20-non-reasoning` (the first candidate was never published in the official model list) |
+| 2026-12-05 18:28 | 1.32 | AI programme summaries via the Grok Responses API, cached per programme |
+| 2026-12-05 18:18 | 1.31 | CI builds only on code changes, docs-only commits are skipped |
+| 2026-12-05 18:06 | 1.0 | First version: M3U subscriptions, XMLTV EPG, Media3 playback, dead-source filtering |
 
 ## Acknowledgements
 
