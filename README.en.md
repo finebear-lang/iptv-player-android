@@ -164,6 +164,7 @@ app/src/main/java/com/iptv/player/
 
 | When | Version | What changed |
 |---|---|---|
+| 2026-12-10 19:45 | **1.36** | Release signing wired into the build: keystore path and passwords are read from the local `~/.gradle/gradle.properties` and **never ship with the repo**; `*.jks` / `*.keystore` are now git-ignored. Falls back to the debug key when no keystore is present, so CI still produces an installable APK |
 | 2026-12-10 | **1.35** | Privacy hardening: system backup off, `api.x.ai` pinned to TLS, internal screens no longer exported; R8 + resource shrinking, release APK 9.5 MB → 2.7 MB; Grok requests serialised and de-duplicated; switched to a proper release certificate (older installs must be uninstalled) |
 | 2026-12-06 16:22 | **1.34** | Multi-source channels with source switching; player info bar (current / next programme); larger player text; Media3's built-in controller disabled |
 | 2026-12-05 19:26 | 1.33 | APK now named `FatCat-IPTV-<version>.apk` so it cannot be confused with the private build |
