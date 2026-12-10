@@ -2,7 +2,7 @@
 
 [中文说明](README.md) | English
 
-A lightweight Android IPTV player for **M3U playlists** and **XMLTV EPG**, built for TV boxes, tablets and phones — driven by a remote control or by touch.
+A lightweight Android IPTV player for **M3U playlists** and **XMLTV EPG**, built for TV boxes, tablets and phones — driven by a remote control or by touch. The release APK is about **2.7 MB**.
 
 > **This repository contains no playlist, channel list or EPG endpoint.** On first launch, open Settings and enter **your own** M3U URL. This is a player only: it does not provide, host or distribute any content.
 
@@ -37,10 +37,14 @@ If you are stuck on a 4.x TV, an Android 9+ box (a few dozen dollars, with HEVC 
 - **Multi-source channels** — entries sharing a `tvg-id` merge into one channel holding all its URLs; the player shows a source switcher and falls back automatically after two failed retries
 - **Programme info bar** — the player shows the current and next programme from the EPG, limited to today's schedule
 - **AI programme summaries** (optional) — long-press a programme for a one-line summary from Grok
+- **Privacy tightened by default** — system backup off, the API domain pinned to TLS, internal screens not exported
+- **Small package** — R8 and resource shrinking since 1.35 cut the release APK from 9.5 MB to 2.7 MB
 
 ## AI programme summaries (Grok API)
 
 EPG descriptions are usually either a wall of marketing copy or empty. Long-press any programme and the app sends its title and description to Grok, which returns a summary under 40 characters. Results are cached per programme, so each one is billed once.
+
+Requests run **serially on a single worker thread**; long-pressing the same programme twice reports "generating" instead of sending a second request, so nothing is billed twice.
 
 Setup:
 
@@ -48,9 +52,19 @@ Setup:
 2. In the app: Settings → `Grok API Key` → save
 3. Long-press a programme in the EPG list
 
-Implementation notes: uses xAI's **Responses API** (`https://api.x.ai/v1/responses`) with `grok-4.20-non-reasoning`. That model is deliberately non-reasoning — a one-line summary should not wait on chain-of-thought — and costs $1.25/M input tokens, $2.50/M output. The key lives in local `SharedPreferences`, requests go only to `api.x.ai` with no relay in between. Leave the field blank and the feature is inert; everything else keeps working.
+Implementation notes: uses xAI's **Responses API** (`https://api.x.ai/v1/responses`) with `grok-4.20-non-reasoning`. That model is deliberately non-reasoning — a one-line summary should not wait on chain-of-thought — and costs $1.25/M input tokens, $2.50/M output. The key lives in local `SharedPreferences`, requests go only to `api.x.ai` with no relay in between. System backup is disabled as of 1.35, so the key cannot leave the device through Google Drive backup or `adb backup`. Leave the field blank and the feature is inert; everything else keeps working.
 
 <img src="screenshots/ai-summary.png" width="300" alt="Long-press a programme to get an AI summary">
+
+## Privacy and security
+
+| | |
+|---|---|
+| System backup | `android:allowBackup="false"` — without it the API key, playlist URLs and EPG cache ride along into Google Drive auto-backup or `adb backup` |
+| Transport | Playlists may be plain http, so cleartext stays allowed; `api.x.ai` — the only host that ever sees the key — is pinned to TLS via `network_security_config`, so a mistyped endpoint cannot downgrade it |
+| Key | Local `SharedPreferences`, supplied by the user; never bundled, never relayed, never uploaded. Empty value means the feature is inert |
+| Server retention | Requests set `"store": false` |
+| Exported components | Everything except the launcher is `exported="false"`; other apps cannot open the EPG, player or settings directly |
 
 ## Screenshots
 
@@ -60,7 +74,7 @@ Implementation notes: uses xAI's **Responses API** (`https://api.x.ai/v1/respons
 
 ## Build
 
-Requires **JDK 17** and the **Android SDK** (compileSdk 36).
+Requires **JDK 17** and the **Android SDK** (compileSdk 36). Release builds enable R8 minification and resource shrinking.
 
 ```bash
 git clone https://github.com/finebear-lang/iptv-player-android.git

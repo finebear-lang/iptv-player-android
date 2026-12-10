@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  IPTV 播放源大量使用 http，所以 base-config 放行明文；
+  但唯一会携带 API Key 的域名 api.x.ai 单独钉死为仅 TLS，
+  即使以后有人改错了 endpoint，密钥也不会以明文发出。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">api.x.ai</domain>
+    </domain-config>
+</network-security-config>

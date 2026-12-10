@@ -2,7 +2,7 @@
 
 [English](README.en.md) | 中文
 
-一个轻量的 Android IPTV 播放器，支持 **M3U 订阅**与 **XMLTV 节目单（EPG）**，为电视盒子 / 平板 / 手机设计，遥控器与触屏都能用。
+一个轻量的 Android IPTV 播放器，支持 **M3U 订阅**与 **XMLTV 节目单（EPG）**，为电视盒子 / 平板 / 手机设计，遥控器与触屏都能用。release 包约 **2.7 MB**。
 
 > ⚠️ **本仓库不含任何订阅源、频道列表或节目单地址。** 首次启动请在「设置」里填入**你自己的** M3U 地址。本项目只是播放器，不提供、不托管、不分发任何内容。
 
@@ -36,10 +36,14 @@
 - **多源频道**：同一 `tvg-id` 的多个地址合并成一个频道，播放页可「换源」，失败两次自动切换
 - **节目信息条**：播放页底部显示当前节目与下一档节目（来自 EPG，只取当天）
 - **AI 节目摘要**（可选）：长按节目，用 Grok API 把节目简介压成一句中文
+- **隐私默认收紧**：关闭系统备份、密钥域名强制 TLS、内部页面不对外导出（详见下节）
+- **小体积**：1.35 起启用 R8 + 资源压缩，release 包从 9.5 MB 降到 2.7 MB
 
 ## AI 节目摘要（Grok API）
 
 节目单里的简介经常是一长串宣传文案，或者干脆是空的。长按任意节目，App 会把标题和原简介发给 Grok，返回一句 40 字以内的中文概括，按节目缓存，同一个节目只调用一次。
+
+连续长按多个节目时，请求会**排队串行执行**；同一个节目正在生成时再点一次，只会提示「正在生成中」，不会重复发请求、也不会重复计费。
 
 <img src="screenshots/ai-summary.png" width="300" alt="长按节目触发 AI 摘要">
 
@@ -50,6 +54,17 @@
 3. 节目单里长按节目
 
 实现说明：走 xAI 的 **Responses API**（`https://api.x.ai/v1/responses`），模型 `grok-4.20-non-reasoning`（非推理型，摘要这类短任务没必要等思维链，输入 $1.25 / 输出 $2.50 每百万 token）。Key 存在本机 `SharedPreferences`，请求只发往 `api.x.ai`，不经过任何中转。留空则不启用该功能，其余功能完全不受影响。
+1.35 起应用关闭了系统备份，Key 不会随 Google Drive 自动备份或 `adb backup` 离开设备。
+
+## 隐私与安全
+
+| 项目 | 做法 | 为什么 |
+|---|---|---|
+| 系统备份 | `android:allowBackup="false"` | 否则 API Key、订阅地址、节目单缓存会随自动备份上传到 Google Drive，或经 `adb backup` 导出 |
+| 传输 | 播放源放行 http，`api.x.ai` 通过 `network_security_config` 钉死为仅 TLS | IPTV 源大量是 http，必须放行；但唯一携带密钥的域名不能被明文降级 |
+| 密钥 | 只存本机 `SharedPreferences`，用户自带 | 不打包、不中转、不上传，留空则该功能完全不启用 |
+| 服务端留存 | 请求体带 `"store": false` | 不让摘要内容留在服务端 |
+| 组件暴露 | 除入口外全部 `exported="false"` | 外部应用无法直接拉起节目单、播放页或设置页 |
 
 ## 截图
 
@@ -59,7 +74,7 @@
 
 ## 构建
 
-需要 **JDK 17** 与 **Android SDK**（compileSdk 36）。
+需要 **JDK 17** 与 **Android SDK**（compileSdk 36）。release 构建已启用 R8 混淆与资源压缩。
 
 ```bash
 git clone https://github.com/finebear-lang/iptv-player-android.git
@@ -110,12 +125,14 @@ app/src/main/java/com/iptv/player/
 - Media3 ExoPlayer 1.11.1（含 HLS）
 - Gson 2.11（解析 Grok API 响应）
 - AppCompat + Material + RecyclerView
+- R8（release 混淆 + 资源压缩）
 - minSdk 23（Android 6.0）/ targetSdk 35
 
 ## 更新日志
 
 | 时间 | 版本 | 变更 |
 |---|---|---|
+| 2026-12-10 | **1.35** | 隐私加固：关闭系统备份、`api.x.ai` 强制 TLS、内部页面不再对外导出；启用 R8 + 资源压缩，release 包 9.5 MB → 2.7 MB；Grok 请求改为单线程串行并按节目去重；修正 GrokClient 注释与实际模型名不一致 |
 | 2026-12-06 16:22 | **1.34** | 多源频道合并与换源；播放页节目信息条（当前 / 下一档）；播放器字号放大；关闭 Media3 自带控制条 |
 | 2026-12-05 19:26 | 1.33 | 产物固定命名 `FatCat-IPTV-<版本>.apk`，避免与私人版同名误传 |
 | 2026-12-05 19:14 | 1.33 | README 与关于页写明系统要求（Android 6.0+）；新增英文版说明 |

@@ -164,7 +164,7 @@ public class EpgActivity extends AppCompatActivity {
             new androidx.appcompat.app.AlertDialog.Builder(this)
                     .setTitle("未配置 Grok API Key")
                     .setMessage("节目单 AI 摘要需要 xAI 的 API Key，在「设置」里填入后可用。\n\n"
-                            + "Key 只保存在本机，请求只发往 api.x.ai。")
+                            + "Key 只保存在本机（应用已关闭系统备份，不会随备份上云），请求只发往 api.x.ai。")
                     .setPositiveButton("去设置", (d, w) ->
                             startActivity(new Intent(this, SettingsActivity.class)))
                     .setNegativeButton("取消", null)
@@ -193,6 +193,10 @@ public class EpgActivity extends AppCompatActivity {
                 Store.saveSummary(this, cacheKey, summary);
                 if (dlg.isShowing()) dlg.setMessage(summary);
                 else showTextDialog(p.title, summary);
+            } else if (GrokClient.ERROR_BUSY.equals(error)) {
+                String msg = "这个节目正在生成中，稍等一下…";
+                if (dlg.isShowing()) dlg.setMessage(msg);
+                else showTextDialog(p.title, msg);
             } else {
                 String msg = "生成失败：" + (error == null ? "未知错误" : error)
                         + "\n\n请检查设置里的 Key 是否正确，以及本机能否访问 api.x.ai。";

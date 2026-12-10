@@ -3,7 +3,6 @@ package com.iptv.player;
 import android.os.Handler;
 import android.os.Looper;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -15,15 +14,22 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * 用 Grok API 给节目单生成一句话摘要。
  *
  * 走 xAI 的 Responses API（Chat Completions 已标记 deprecated），模型选非推理型
- * grok-4.1-fast：EPG 摘要这种短任务用推理模型会白等好几分钟。
+ * grok-4.20-non-reasoning：EPG 摘要这种短任务用推理模型会白等好几分钟。
  * API Key 由用户在「设置」里自行填写，不随仓库分发。
  */
 public class GrokClient {
+
+    /** 同一个节目已经有请求在跑时，第二次调用拿到的错误码。 */
+    public static final String ERROR_BUSY = "该节目正在生成中，请稍候";
 
     private static final String ENDPOINT = "https://api.x.ai/v1/responses";
     /** 非推理型：摘要这种短任务不该等思维链。输入 $1.25 / 输出 $2.50 每百万 token。 */
@@ -36,13 +42,35 @@ public class GrokClient {
             + "如果原简介为空或没有实质信息，就只回一句它可能是什么类型（如新闻、电视剧、体育赛事），"
             + "不要补充你不知道的内容。直接输出这句话，不要加任何前缀。";
 
+    /**
+     * 单线程串行执行：连续长按多个节目时，请求排队而不是叠一堆线程，
+     * 也避免同一节目被重复计费。
+     */
+    private static final ExecutorService POOL = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "grok-summary");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** 正在请求中的节目，键与缓存键一致：频道ID|开始时间。 */
+    private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
+
     public interface Callback {
-        /** 二者只会有一个非空。 */
+        /**
+         * 二者只会有一个非空。
+         * error 为 {@link #ERROR_BUSY} 时表示同一节目正在生成，不是失败。
+         */
         void done(String summary, String error);
     }
 
     public static void summarize(final Program p, final String apiKey, final Callback cb) {
-        new Thread(() -> {
+        final String jobKey = p.channelId + "|" + p.start;
+        if (!IN_FLIGHT.add(jobKey)) {
+            post(() -> cb.done(null, ERROR_BUSY));
+            return;
+        }
+
+        POOL.execute(() -> {
             String summary = null;
             String error = null;
             HttpURLConnection conn = null;
@@ -77,7 +105,6 @@ public class GrokClient {
                 int code = conn.getResponseCode();
                 InputStream is = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
                 String resp = read(is);
-                conn.disconnect();
 
                 if (code >= 200 && code < 300) {
                     summary = extractText(resp);
@@ -90,11 +117,16 @@ public class GrokClient {
                 error = e.getClass().getSimpleName() + "：" + e.getMessage();
             } finally {
                 if (conn != null) conn.disconnect();
+                IN_FLIGHT.remove(jobKey);
             }
 
             final String s = summary, e = error;
-            new Handler(Looper.getMainLooper()).post(() -> cb.done(s, e));
-        }).start();
+            post(() -> cb.done(s, e));
+        });
+    }
+
+    private static void post(Runnable r) {
+        new Handler(Looper.getMainLooper()).post(r);
     }
 
     /** Responses API 顶层有 output_text 便利字段，没有就遍历 output[].content[].text。 */
