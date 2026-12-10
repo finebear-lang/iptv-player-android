@@ -2,26 +2,14 @@
 
 [English](README.en.md) | 中文
 
+[![Build APK](https://github.com/finebear-lang/iptv-player-android/actions/workflows/build.yml/badge.svg)](https://github.com/finebear-lang/iptv-player-android/actions/workflows/build.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 一个轻量的 Android IPTV 播放器，支持 **M3U 订阅**与 **XMLTV 节目单（EPG）**，为电视盒子 / 平板 / 手机设计，遥控器与触屏都能用。release 包约 **2.7 MB**。
 
 > ⚠️ **本仓库不含任何订阅源、频道列表或节目单地址。** 首次启动请在「设置」里填入**你自己的** M3U 地址。本项目只是播放器，不提供、不托管、不分发任何内容。
 
-**直接下载**：[最新版本 APK](https://github.com/finebear-lang/iptv-player-android/releases/latest) · 需要 Android 6.0 及以上（详见下节）
-
-## 系统要求
-
-**Android 6.0（API 23）及以上。** 低于此版本装不上，安装时会直接提示「应用未安装」，没有任何其他解释。
-
-卡在 6.0 的原因不是界面，是播放内核：Media3 / ExoPlayer 1.11 本身的最低要求就是 API 23。
-
-**Android 4.x 的老电视不在支持范围内**，不只是装不上，就算强行移植也大概率播不动：
-- 4.x 时代普遍没有 HEVC 硬解，H.265 频道会黑屏或只有声音
-- 4.4 及以下默认不开 TLS 1.2，HTTPS 源握手直接失败
-- 老芯片解 1080p HLS 容易掉帧
-
-如果手头是 4.x 电视，换一台 Android 9 以上的盒子（几十到两百块，且带 HEVC 硬解）比改代码划算得多。
-
-![主界面](screenshots/app1.png)
+**下载**：[最新版本 APK](https://github.com/finebear-lang/iptv-player-android/releases/latest) · 需要 Android 6.0 及以上
 
 ## 功能
 
@@ -36,8 +24,28 @@
 - **多源频道**：同一 `tvg-id` 的多个地址合并成一个频道，播放页可「换源」，失败两次自动切换
 - **节目信息条**：播放页底部显示当前节目与下一档节目（来自 EPG，只取当天）
 - **AI 节目摘要**（可选）：长按节目，用 Grok API 把节目简介压成一句中文
-- **隐私默认收紧**：关闭系统备份、密钥域名强制 TLS、内部页面不对外导出（详见下节）
+- **隐私默认收紧**：关闭系统备份、密钥域名强制 TLS、内部页面不对外导出（详见下文）
 - **小体积**：1.35 起启用 R8 + 资源压缩，release 包从 9.5 MB 降到 2.7 MB
+
+## 截图
+
+| 频道列表 | 播放 |
+|---|---|
+| ![list](screenshots/app1.png) | ![player](screenshots/app3.png) |
+
+## 系统要求
+
+**Android 6.0（API 23）及以上。** 低于此版本装不上，安装时会直接提示「应用未安装」，没有任何其他解释。
+
+卡在 6.0 的原因不是界面，是播放内核：Media3 / ExoPlayer 1.11 本身的最低要求就是 API 23。
+
+**Android 4.x 的老电视不在支持范围内**，不只是装不上，就算强行移植也大概率播不动：
+
+- 4.x 时代普遍没有 HEVC 硬解，H.265 频道会黑屏或只有声音
+- 4.4 及以下默认不开 TLS 1.2，HTTPS 源握手直接失败
+- 老芯片解 1080p HLS 容易掉帧
+
+如果手头是 4.x 电视，换一台 Android 9 以上的盒子（几十到两百块，且带 HEVC 硬解）比改代码划算得多。
 
 ## AI 节目摘要（Grok API）
 
@@ -53,8 +61,7 @@
 2. App 内「设置」→ 填入 `Grok API Key` → 保存
 3. 节目单里长按节目
 
-实现说明：走 xAI 的 **Responses API**（`https://api.x.ai/v1/responses`），模型 `grok-4.20-non-reasoning`（非推理型，摘要这类短任务没必要等思维链，输入 $1.25 / 输出 $2.50 每百万 token）。Key 存在本机 `SharedPreferences`，请求只发往 `api.x.ai`，不经过任何中转。留空则不启用该功能，其余功能完全不受影响。
-1.35 起应用关闭了系统备份，Key 不会随 Google Drive 自动备份或 `adb backup` 离开设备。
+实现说明：走 xAI 的 **Responses API**（`https://api.x.ai/v1/responses`），模型 `grok-4.20-non-reasoning`（非推理型，摘要这类短任务没必要等思维链，输入 $1.25 / 输出 $2.50 每百万 token）。Key 存在本机 `SharedPreferences`，请求只发往 `api.x.ai`，不经过任何中转。留空则该功能完全不启用，其余功能不受影响。
 
 ## 隐私与安全
 
@@ -65,12 +72,6 @@
 | 密钥 | 只存本机 `SharedPreferences`，用户自带 | 不打包、不中转、不上传，留空则该功能完全不启用 |
 | 服务端留存 | 请求体带 `"store": false` | 不让摘要内容留在服务端 |
 | 组件暴露 | 除入口外全部 `exported="false"` | 外部应用无法直接拉起节目单、播放页或设置页 |
-
-## 截图
-
-| 频道列表 | 播放 |
-|---|---|
-| ![list](screenshots/app1.png) | ![player](screenshots/app3.png) |
 
 ## 构建
 
@@ -83,15 +84,29 @@ cd iptv-player-android
 # 生成 local.properties，指向你的 SDK
 echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 
-./gradlew assembleDebug
-# 产物：app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease
+# 产物（未签名）：app/build/outputs/apk/release/FatCat-IPTV-<版本>.apk
 ```
 
-装到设备：
+- Java 17 / AGP 8.5.2 / Gradle 8.7（wrapper 已带）
+- minSdk 23（Android 6.0），targetSdk 35，compileSdk 36
+
+### 签名
+
+仓库**不包含**签名文件，所以 `assembleRelease` 产出的是未签名包。发布前需要用自己的证书签名：
 
 ```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+zipalign -p -f 4 app/build/outputs/apk/release/FatCat-IPTV-<版本>.apk aligned.apk
+apksigner sign --ks 你的.jks --ks-key-alias <别名> \
+  --out FatCat-IPTV-<版本>.apk aligned.apk
+apksigner verify --print-certs FatCat-IPTV-<版本>.apk
 ```
+
+> 1.35 起使用正式发布证书。**1.34 及更早的版本是 debug 证书签的**，与现在的签名不兼容，从旧版升级到 1.35 需要先卸载一次。
+
+### CI
+
+`.github/workflows/build.yml` 在每次 push / PR 时构建 debug 与 release 两个包，并打印体积；纯文档提交会自动跳过。
 
 ## 使用
 
@@ -128,11 +143,28 @@ app/src/main/java/com/iptv/player/
 - R8（release 混淆 + 资源压缩）
 - minSdk 23（Android 6.0）/ targetSdk 35
 
+## 许可证
+
+[MIT](LICENSE)，可用、可改、可再分发，保留版权声明即可。
+
+## 边界（说清楚，免得误会）
+
+- 只播不供：不提供、不托管、不分发任何频道或节目单；源由使用者自己准备并自负合规责任。
+- AI 摘要只是摘要：模型可能读错、也可能编。它只负责把已有的节目简介压缩，不负责告诉你节目"实际上会播什么"。
+- 多源换源是尽力而为：某些源需要特定 UA / Referer / IP 区域，播放器不绕过这些限制。
+- 播放依赖设备解码能力：H.265、4K、高码率源在低端盒子上仍可能卡顿。
+
+## 已验证 / 未验证
+
+**已验证**：CI 构建 debug + release 通过、R8 混淆通过、APK 签名有效、清单核对（`allowBackup=false`、`api.x.ai` 强制 TLS、内部组件不导出）、合并后 `main` 的 CI 为绿。
+
+**未验证**：真机播放未实测（构建环境没有设备），Grok 摘要只在代码层面复核过、没有用真实 Key 跑过一次完整请求。建议自己装一台设备播一个 HLS 源、再配一个 Key 试一次长按，再对外发布。
+
 ## 更新日志
 
 | 时间 | 版本 | 变更 |
 |---|---|---|
-| 2026-12-10 | **1.35** | 隐私加固：关闭系统备份、`api.x.ai` 强制 TLS、内部页面不再对外导出；启用 R8 + 资源压缩，release 包 9.5 MB → 2.7 MB；Grok 请求改为单线程串行并按节目去重；修正 GrokClient 注释与实际模型名不一致 |
+| 2026-12-10 | **1.35** | 隐私加固：关闭系统备份、`api.x.ai` 强制 TLS、内部页面不再对外导出；启用 R8 + 资源压缩，release 包 9.5 MB → 2.7 MB；Grok 请求改为单线程串行并按节目去重；改用正式发布证书（旧版需卸载重装） |
 | 2026-12-06 16:22 | **1.34** | 多源频道合并与换源；播放页节目信息条（当前 / 下一档）；播放器字号放大；关闭 Media3 自带控制条 |
 | 2026-12-05 19:26 | 1.33 | 产物固定命名 `FatCat-IPTV-<版本>.apk`，避免与私人版同名误传 |
 | 2026-12-05 19:14 | 1.33 | README 与关于页写明系统要求（Android 6.0+）；新增英文版说明 |
@@ -149,6 +181,6 @@ app/src/main/java/com/iptv/player/
 
 本项目仅是一个**播放器客户端**，不包含、不存储、不分发任何音视频内容或订阅源。使用者需自行准备合法的播放源，并自行承担遵守当地法律法规的责任。作者不对任何第三方内容负责。
 
-## 许可证
+---
 
-[MIT](LICENSE)
+同作者的其他项目：[明察 MingCha · Android 应用行为观察](https://github.com/finebear-lang/mingcha)

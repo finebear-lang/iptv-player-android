@@ -2,27 +2,14 @@
 
 [中文说明](README.md) | English
 
+[![Build APK](https://github.com/finebear-lang/iptv-player-android/actions/workflows/build.yml/badge.svg)](https://github.com/finebear-lang/iptv-player-android/actions/workflows/build.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 A lightweight Android IPTV player for **M3U playlists** and **XMLTV EPG**, built for TV boxes, tablets and phones — driven by a remote control or by touch. The release APK is about **2.7 MB**.
 
-> **This repository contains no playlist, channel list or EPG endpoint.** On first launch, open Settings and enter **your own** M3U URL. This is a player only: it does not provide, host or distribute any content.
+> ⚠️ **This repository contains no playlist, channel list or EPG endpoint.** On first launch, open Settings and enter **your own** M3U URL. This is a player only: it does not provide, host or distribute any content.
 
-**Download:** [latest APK](https://github.com/finebear-lang/iptv-player-android/releases/latest) — requires Android 6.0 or newer (see below)
-
-![Main screen](screenshots/app1.png)
-
-## Requirements
-
-**Android 6.0 (API 23) or newer.** Older versions fail to install with a bare "App not installed".
-
-The floor comes from the player engine, not the UI: Media3 / ExoPlayer 1.11 itself requires API 23.
-
-**Android 4.x TVs are not supported.** Beyond not installing, they generally cannot play this kind of content:
-
-- 4.x-era SoCs have no HEVC hardware decoding, so H.265 channels give a black screen or audio only
-- Android 4.4 and below do not enable TLS 1.2 by default, so HTTPS playlists fail the handshake
-- Old chipsets drop frames decoding 1080p HLS
-
-If you are stuck on a 4.x TV, an Android 9+ box (a few dozen dollars, with HEVC hardware decoding) is far cheaper than porting this app backwards.
+**Download:** [latest APK](https://github.com/finebear-lang/iptv-player-android/releases/latest) — requires Android 6.0 or newer
 
 ## Features
 
@@ -40,11 +27,33 @@ If you are stuck on a 4.x TV, an Android 9+ box (a few dozen dollars, with HEVC 
 - **Privacy tightened by default** — system backup off, the API domain pinned to TLS, internal screens not exported
 - **Small package** — R8 and resource shrinking since 1.35 cut the release APK from 9.5 MB to 2.7 MB
 
+## Screenshots
+
+| Channel list | Player |
+|---|---|
+| ![list](screenshots/app1.png) | ![player](screenshots/app3.png) |
+
+## Requirements
+
+**Android 6.0 (API 23) or newer.** Older versions fail to install with a bare "App not installed".
+
+The floor comes from the player engine, not the UI: Media3 / ExoPlayer 1.11 itself requires API 23.
+
+**Android 4.x TVs are not supported.** Beyond not installing, they generally cannot play this kind of content:
+
+- 4.x-era SoCs have no HEVC hardware decoding, so H.265 channels give a black screen or audio only
+- Android 4.4 and below do not enable TLS 1.2 by default, so HTTPS playlists fail the handshake
+- Old chipsets drop frames decoding 1080p HLS
+
+If you are stuck on a 4.x TV, an Android 9+ box (a few dozen dollars, with HEVC hardware decoding) is far cheaper than porting this app backwards.
+
 ## AI programme summaries (Grok API)
 
 EPG descriptions are usually either a wall of marketing copy or empty. Long-press any programme and the app sends its title and description to Grok, which returns a summary under 40 characters. Results are cached per programme, so each one is billed once.
 
 Requests run **serially on a single worker thread**; long-pressing the same programme twice reports "generating" instead of sending a second request, so nothing is billed twice.
+
+<img src="screenshots/ai-summary.png" width="300" alt="Long-press a programme to get an AI summary">
 
 Setup:
 
@@ -52,9 +61,7 @@ Setup:
 2. In the app: Settings → `Grok API Key` → save
 3. Long-press a programme in the EPG list
 
-Implementation notes: uses xAI's **Responses API** (`https://api.x.ai/v1/responses`) with `grok-4.20-non-reasoning`. That model is deliberately non-reasoning — a one-line summary should not wait on chain-of-thought — and costs $1.25/M input tokens, $2.50/M output. The key lives in local `SharedPreferences`, requests go only to `api.x.ai` with no relay in between. System backup is disabled as of 1.35, so the key cannot leave the device through Google Drive backup or `adb backup`. Leave the field blank and the feature is inert; everything else keeps working.
-
-<img src="screenshots/ai-summary.png" width="300" alt="Long-press a programme to get an AI summary">
+Implementation notes: uses xAI's **Responses API** (`https://api.x.ai/v1/responses`) with `grok-4.20-non-reasoning`. That model is deliberately non-reasoning — a one-line summary should not wait on chain-of-thought — and costs $1.25/M input tokens, $2.50/M output. The key lives in local `SharedPreferences`, requests go only to `api.x.ai` with no relay in between. Leave the field blank and the feature is inert; everything else keeps working.
 
 ## Privacy and security
 
@@ -65,12 +72,6 @@ Implementation notes: uses xAI's **Responses API** (`https://api.x.ai/v1/respons
 | Key | Local `SharedPreferences`, supplied by the user; never bundled, never relayed, never uploaded. Empty value means the feature is inert |
 | Server retention | Requests set `"store": false` |
 | Exported components | Everything except the launcher is `exported="false"`; other apps cannot open the EPG, player or settings directly |
-
-## Screenshots
-
-| Channel list | Player |
-|---|---|
-| ![list](screenshots/app1.png) | ![player](screenshots/app3.png) |
 
 ## Build
 
@@ -83,15 +84,29 @@ cd iptv-player-android
 # Point Gradle at your SDK
 echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 
-./gradlew assembleDebug
-# Output: app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease
+# Output (unsigned): app/build/outputs/apk/release/FatCat-IPTV-<version>.apk
 ```
 
-Install to a device:
+- Java 17 / AGP 8.5.2 / Gradle 8.7 (wrapper included)
+- minSdk 23 (Android 6.0), targetSdk 35, compileSdk 36
+
+### Signing
+
+The repository ships **no signing key**, so `assembleRelease` produces an unsigned APK. Sign it with your own certificate before publishing:
 
 ```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+zipalign -p -f 4 app/build/outputs/apk/release/FatCat-IPTV-<version>.apk aligned.apk
+apksigner sign --ks your.jks --ks-key-alias <alias> \
+  --out FatCat-IPTV-<version>.apk aligned.apk
+apksigner verify --print-certs FatCat-IPTV-<version>.apk
 ```
+
+> Releases from 1.35 onward use a proper release certificate. **1.34 and earlier were signed with a debug certificate**, so upgrading from those requires uninstalling first.
+
+### CI
+
+`.github/workflows/build.yml` builds both the debug and release variants on every push / PR and prints their sizes; docs-only commits are skipped.
 
 ## Usage
 
@@ -125,12 +140,31 @@ app/src/main/java/com/iptv/player/
 - Media3 ExoPlayer 1.11.1 (including HLS)
 - Gson 2.11 (parsing Grok API responses)
 - AppCompat + Material + RecyclerView
+- R8 (release minification + resource shrinking)
 - minSdk 23 (Android 6.0) / targetSdk 35
+
+## License
+
+[MIT](LICENSE) — use it, change it, redistribute it; keep the copyright notice.
+
+## Boundaries (plain talk)
+
+- Player only: no channels or guides are provided, hosted or distributed. You supply the source and you carry the compliance responsibility.
+- The AI summary is a summary: the model can misread, and it can invent. It compresses an existing description; it cannot tell you what the programme will actually contain.
+- Source switching is best effort: some streams need a specific User-Agent, Referer or region, and the player does not bypass those.
+- Playback depends on the device: H.265, 4K and high-bitrate streams can still stutter on low-end boxes.
+
+## Verified / not verified
+
+**Verified:** CI builds both debug and release, R8 passes, the APK signature is valid, the manifest was checked (`allowBackup=false`, `api.x.ai` pinned to TLS, internal components not exported), and CI on `main` is green.
+
+**Not verified:** playback on a real device (the build machine has none), and the Grok summary has only been reviewed in code — no full request with a real key. Before publishing broadly, install it on a device, play one HLS source, and try one long-press with a key.
 
 ## Changelog
 
 | When | Version | What changed |
 |---|---|---|
+| 2026-12-10 | **1.35** | Privacy hardening: system backup off, `api.x.ai` pinned to TLS, internal screens no longer exported; R8 + resource shrinking, release APK 9.5 MB → 2.7 MB; Grok requests serialised and de-duplicated; switched to a proper release certificate (older installs must be uninstalled) |
 | 2026-12-06 16:22 | **1.34** | Multi-source channels with source switching; player info bar (current / next programme); larger player text; Media3's built-in controller disabled |
 | 2026-12-05 19:26 | 1.33 | APK now named `FatCat-IPTV-<version>.apk` so it cannot be confused with the private build |
 | 2026-12-05 19:14 | 1.33 | System requirement documented in README and About screen; English README added |
@@ -147,6 +181,6 @@ app/src/main/java/com/iptv/player/
 
 This project is a **player client** only. It does not include, store or distribute any audio, video or playlist source. Users must supply their own lawful sources and are responsible for compliance with local law. The author is not responsible for any third-party content.
 
-## License
+---
 
-[MIT](LICENSE)
+Other projects by the same author: [MingCha · Android app behaviour inspector](https://github.com/finebear-lang/mingcha)
