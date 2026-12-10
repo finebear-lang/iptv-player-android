@@ -22,7 +22,7 @@ public class AboutActivity extends AppCompatActivity {
             e.printStackTrace();
         }
         ((TextView) findViewById(R.id.versionText)).setText("版本号 v" + ver);
-        ((TextView) findViewById(R.id.dateText)).setText("发布日期 2026-12-05");
+        ((TextView) findViewById(R.id.dateText)).setText("发布日期 2026-12-10");
 
         findViewById(R.id.aboutBackBtn).setOnClickListener(v -> finish());
     }
