@@ -54,6 +54,31 @@ jobs:
           path: app/build/outputs/apk/debug/FatCat-IPTV-*.apk
           if-no-files-found: error
 
+      # 本机/CI 没有发布密钥时，release 产物可能是未签名、也可能是 debug 签名。
+      # 两种都不能当正式包分发，这里识别后改名，避免有人从 Actions 下载后误用。
+      - name: Check release signature
+        run: |
+          APK=$(ls app/build/outputs/apk/release/FatCat-IPTV-*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          if OUT=$("$BT/apksigner" verify --print-certs "$APK" 2>/dev/null); then
+            CERT=$(echo "$OUT" | grep "certificate DN" | head -1)
+            echo "signer: $CERT"
+            if echo "$CERT" | grep -q "CN=Android Debug"; then
+              NEW="${APK%.apk}-DEBUG-SIGNED.apk"; mv "$APK" "$NEW"
+              echo "::warning::release APK 是 debug 签名，已改名 $(basename "$NEW")"
+              { echo "### :warning: 这个产物是 **debug 签名**"
+                echo "已重命名为 \`$(basename "$NEW")\`。正式包请在本机用发布密钥构建后手动签名。"; } >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "### :white_check_mark: 发布密钥签名" >> "$GITHUB_STEP_SUMMARY"
+              echo "\`$(basename "$APK")\` 使用发布证书签名。" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            NEW="${APK%.apk}-UNSIGNED.apk"; mv "$APK" "$NEW"
+            echo "::warning::release APK 未签名，已改名 $(basename "$NEW")"
+            { echo "### :warning: 这个产物 **未签名**，无法直接安装"
+              echo "已重命名为 \`$(basename "$NEW")\`。请在本机用发布密钥构建并签名。"; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:

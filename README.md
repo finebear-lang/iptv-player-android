@@ -5,7 +5,7 @@
 [![Build APK](https://github.com/finebear-lang/iptv-player-android/actions/workflows/build.yml/badge.svg)](https://github.com/finebear-lang/iptv-player-android/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-一个轻量的 Android IPTV 播放器，支持 **M3U 订阅**与 **XMLTV 节目单（EPG）**，为电视盒子 / 平板 / 手机设计，遥控器与触屏都能用。release 包约 **2.7 MB**。
+一个轻量的 Android IPTV 播放器，支持 **M3U 订阅**与 **XMLTV 节目单（EPG）**，为电视盒子 / 平板 / 手机设计，遥控器与触屏都能用。release 包约 **2.8 MB**。
 
 > ⚠️ **本仓库不含任何订阅源、频道列表或节目单地址。** 首次启动请在「设置」里填入**你自己的** M3U 地址。本项目只是播放器，不提供、不托管、不分发任何内容。
 
@@ -25,7 +25,7 @@
 - **节目信息条**：播放页底部显示当前节目与下一档节目（来自 EPG，只取当天）
 - **AI 节目摘要**（可选）：长按节目，用 Grok API 把节目简介压成一句中文
 - **隐私默认收紧**：关闭系统备份、密钥域名强制 TLS、内部页面不对外导出（详见下文）
-- **小体积**：1.35 起启用 R8 + 资源压缩，release 包从 9.5 MB 降到 2.7 MB
+- **小体积**：1.35 起启用 R8 + 资源压缩，release 包从 9.5 MB 降到 2.8 MB
 
 ## 截图
 
@@ -164,8 +164,8 @@ app/src/main/java/com/iptv/player/
 
 | 时间 | 版本 | 变更 |
 |---|---|---|
-| 2026-12-10 19:45 | **1.36** | 发布签名接入构建流程：打包时从本机 `~/.gradle/gradle.properties` 读取密钥与口令，**不随仓库分发**；`*.jks` / `*.keystore` 已加入 `.gitignore`。本机没有密钥时自动退回调试签名，CI 仍能产出可安装的包 |
-| 2026-12-10 | **1.35** | 隐私加固：关闭系统备份、`api.x.ai` 强制 TLS、内部页面不再对外导出；启用 R8 + 资源压缩，release 包 9.5 MB → 2.7 MB；Grok 请求改为单线程串行并按节目去重；改用正式发布证书（旧版需卸载重装） |
+| 2026-12-10 19:45 | **1.36** | 发布签名接入构建流程：打包时从本机 `~/.gradle/gradle.properties` 读取密钥与口令，**不随仓库分发**；`*.jks` / `*.keystore` 已加入 `.gitignore`。本机没有密钥时自动退回调试签名；CI 产物按实际签名类型改名（`-UNSIGNED` / `-DEBUG-SIGNED`），避免被误当正式包 |
+| 2026-12-10 | **1.35** | 隐私加固：关闭系统备份、`api.x.ai` 强制 TLS、内部页面不再对外导出；启用 R8 + 资源压缩，release 包 9.5 MB → 2.8 MB；Grok 请求改为单线程串行并按节目去重；改用正式发布证书（旧版需卸载重装） |
 | 2026-12-06 16:22 | **1.34** | 多源频道合并与换源；播放页节目信息条（当前 / 下一档）；播放器字号放大；关闭 Media3 自带控制条 |
 | 2026-12-05 19:26 | 1.33 | 产物固定命名 `FatCat-IPTV-<版本>.apk`，避免与私人版同名误传 |
 | 2026-12-05 19:14 | 1.33 | README 与关于页写明系统要求（Android 6.0+）；新增英文版说明 |
