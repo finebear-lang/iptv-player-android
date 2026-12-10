@@ -14,8 +14,25 @@ android {
         versionName '1.35'
     }
 
+    // 发布签名：口令从全局 ~/.gradle/gradle.properties 读取，绝不写进仓库。
+    // 本机没有密钥库时自动退回 debug 签名，CI 仍可正常构建产物。
+    def ksPath = project.findProperty("FATCAT_STORE_FILE") ?: ""
+    def hasKey = ksPath && file(ksPath).exists()
+
+    signingConfigs {
+        if (hasKey) {
+            release {
+                storeFile file(ksPath)
+                storePassword project.findProperty("FATCAT_STORE_PASSWORD") ?: ""
+                keyAlias project.findProperty("FATCAT_KEY_ALIAS") ?: "fatcat"
+                keyPassword project.findProperty("FATCAT_KEY_PASSWORD") ?: ""
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasKey) signingConfig signingConfigs.release
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
