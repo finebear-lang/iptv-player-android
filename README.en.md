@@ -134,6 +134,10 @@ app/src/main/java/com/iptv/player/
 └── *Adapter.java         list adapters
 ```
 
+## Design notes
+
+A review against Apple's eight HIG principles is written up in [docs/design.md](docs/design.md).
+
 ## Tech stack
 
 - Java 17 / AndroidX
@@ -164,6 +168,7 @@ app/src/main/java/com/iptv/player/
 
 | When | Version | What changed |
 |---|---|---|
+| 2026-12-11 | **1.37** | Design review: single primary action; button contrast 3.94 → 5.51; focus ring instead of solid fill; 48dp group targets; fixed two API calls that crashed on Android 6 |
 | 2026-12-10 19:45 | **1.36** | Release signing wired into the build: keystore path and passwords are read from the local `~/.gradle/gradle.properties` and **never ship with the repo**; `*.jks` / `*.keystore` are now git-ignored. Falls back to the debug key when no keystore is present; CI artifacts are renamed by actual signature type (`-UNSIGNED` / `-DEBUG-SIGNED`) so they cannot be mistaken for a release build |
 | 2026-12-10 | **1.35** | Privacy hardening: system backup off, `api.x.ai` pinned to TLS, internal screens no longer exported; R8 + resource shrinking, release APK 9.5 MB → 2.8 MB; Grok requests serialised and de-duplicated; switched to a proper release certificate (older installs must be uninstalled) |
 | 2026-12-06 16:22 | **1.34** | Multi-source channels with source switching; player info bar (current / next programme); larger player text; Media3's built-in controller disabled |

@@ -14,6 +14,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -53,7 +55,8 @@ public class GrokClient {
     });
 
     /** 正在请求中的节目，键与缓存键一致：频道ID|开始时间。 */
-    private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
+    private static final Set<String> IN_FLIGHT =
+            Collections.synchronizedSet(new HashSet<String>());
 
     public interface Callback {
         /**

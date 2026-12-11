@@ -149,7 +149,7 @@ public class EpgActivity extends AppCompatActivity {
         for (Program p : programs) {
             if (p.channelId.equals(ch.id) && p.start.startsWith(dayStr)) forCh.add(p);
         }
-        forCh.sort((a, b) -> a.start.compareTo(b.start));
+        java.util.Collections.sort(forCh, (a, b) -> a.start.compareTo(b.start));
         java.text.SimpleDateFormat mdFmt = new java.text.SimpleDateFormat("MM月dd日", java.util.Locale.getDefault());
         String md = mdFmt.format(selectedDate.getTime());
         String label = dayStr.equals(day.format(java.util.Calendar.getInstance().getTime())) ? "今天" : md;
