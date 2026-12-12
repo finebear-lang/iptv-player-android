@@ -18,6 +18,8 @@ public class ProgramAdapter extends RecyclerView.Adapter<ProgramAdapter.VH> {
 
     private List<Program> data;
     private Channel channel;
+    /** 当前正在播出的节目下标；-1 表示没有（非今天，或节目单里没有）。 */
+    private int nowPos = -1;
     private final OnPlay cb;
     private final OnLongPress longCb;
 
@@ -33,6 +35,12 @@ public class ProgramAdapter extends RecyclerView.Adapter<ProgramAdapter.VH> {
         notifyDataSetChanged();
     }
 
+    /** 设置“正在播出”的下标，并刷新高亮。 */
+    public void setNowPos(int pos) {
+        this.nowPos = pos;
+        notifyDataSetChanged();
+    }
+
     @NonNull
     @Override
     public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
@@ -43,12 +51,20 @@ public class ProgramAdapter extends RecyclerView.Adapter<ProgramAdapter.VH> {
     @Override
     public void onBindViewHolder(@NonNull VH h, int pos) {
         Program p = data.get(pos);
+        boolean isNow = pos == nowPos;
         // 日期：XMLTV start = 20261130193000 +0800
         String d = p.start.length() >= 8 ? p.start.substring(4, 6) + "-" + p.start.substring(6, 8) : "";
-        h.date.setText(d);
+        if (isNow) {
+            h.date.setText("正在播出");
+            h.date.setTextColor(0xFF7FB2FF);
+        } else {
+            h.date.setText(d);
+            h.date.setTextColor(0xFF9AA4B2);
+        }
         h.time.setText(EpgParser.fmtTime(p.start) + "-" + EpgParser.fmtTime(p.end));
         h.title.setText(p.title);
         h.desc.setText(p.desc);
+        h.itemView.setBackgroundResource(isNow ? R.drawable.item_now : R.drawable.item_bg);
         h.itemView.setOnClickListener(v -> { if (channel != null) cb.onPlay(channel); });
         h.itemView.setOnLongClickListener(v -> {
             if (longCb == null) return false;

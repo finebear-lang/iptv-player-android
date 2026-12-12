@@ -168,6 +168,7 @@ A review against Apple's eight HIG principles is written up in [docs/design.md](
 
 | When | Version | What changed |
 |---|---|---|
+| 2026-12-12 | **1.38** | EPG now scrolls to and highlights the currently airing programme (start-inclusive, end-exclusive; falls back to the next one); extracted `EpgParser.indexOfNow` with 7 unit tests |
 | 2026-12-11 | **1.37** | Design review: single primary action; button contrast 3.94 → 5.51; focus ring instead of solid fill; 48dp group targets; fixed two API calls that crashed on Android 6 |
 | 2026-12-10 19:45 | **1.36** | Release signing wired into the build: keystore path and passwords are read from the local `~/.gradle/gradle.properties` and **never ship with the repo**; `*.jks` / `*.keystore` are now git-ignored. Falls back to the debug key when no keystore is present; CI artifacts are renamed by actual signature type (`-UNSIGNED` / `-DEBUG-SIGNED`) so they cannot be mistaken for a release build |
 | 2026-12-10 | **1.35** | Privacy hardening: system backup off, `api.x.ai` pinned to TLS, internal screens no longer exported; R8 + resource shrinking, release APK 9.5 MB → 2.8 MB; Grok requests serialised and de-duplicated; switched to a proper release certificate (older installs must be uninstalled) |

@@ -38,6 +38,9 @@ jobs:
         run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       # 1.35 起 release 走 R8，这一步用来在 CI 上兜住混淆相关的回归
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
       - name: Build release APK (R8)
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 

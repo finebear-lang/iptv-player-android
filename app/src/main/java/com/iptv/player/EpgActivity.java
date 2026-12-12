@@ -27,6 +27,7 @@ public class EpgActivity extends AppCompatActivity {
 
     private EpgChannelAdapter channelAdapter;
     private ProgramAdapter programAdapter;
+    private RecyclerView progList;
     private Calendar selectedDate = Calendar.getInstance();
 
     @Override
@@ -90,7 +91,7 @@ public class EpgActivity extends AppCompatActivity {
         chList.setAdapter(channelAdapter);
 
         // 第三级：节目
-        RecyclerView progList = findViewById(R.id.programList);
+        progList = findViewById(R.id.programList);
         progList.setLayoutManager(new LinearLayoutManager(this));
         programAdapter = new ProgramAdapter(new ArrayList<>(), ch -> {
             Intent i = new Intent(this, PlayerActivity.class);
@@ -152,9 +153,25 @@ public class EpgActivity extends AppCompatActivity {
         java.util.Collections.sort(forCh, (a, b) -> a.start.compareTo(b.start));
         java.text.SimpleDateFormat mdFmt = new java.text.SimpleDateFormat("MM月dd日", java.util.Locale.getDefault());
         String md = mdFmt.format(selectedDate.getTime());
-        String label = dayStr.equals(day.format(java.util.Calendar.getInstance().getTime())) ? "今天" : md;
+        boolean isToday = dayStr.equals(day.format(java.util.Calendar.getInstance().getTime()));
+        String label = isToday ? "今天" : md;
         ((TextView) findViewById(R.id.epgHint)).setText(label + " " + forCh.size() + " 个节目 · 点节目可直接观看 · 长按出 AI 摘要");
         programAdapter.setData(forCh, ch);
+
+        // 今天：定位到此刻正在播出的节目并滚过去；不在时段内就落到下一个待播节目。
+        int nowIdx = -1;
+        if (isToday) {
+            String nowStamp = new java.text.SimpleDateFormat("yyyyMMddHHmm", java.util.Locale.getDefault())
+                    .format(new java.util.Date());
+            nowIdx = EpgParser.indexOfNow(forCh, nowStamp);
+        }
+        programAdapter.setNowPos(nowIdx);
+        if (nowIdx > 0 && progList != null) {
+            RecyclerView.LayoutManager lm = progList.getLayoutManager();
+            if (lm instanceof LinearLayoutManager) {
+                ((LinearLayoutManager) lm).scrollToPositionWithOffset(nowIdx, 0);
+            }
+        }
     }
 
     /** 长按节目：用 Grok 生成一句话摘要。 */

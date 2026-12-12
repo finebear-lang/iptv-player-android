@@ -10,8 +10,8 @@ android {
         applicationId 'com.iptv.player'
         minSdk 23
         targetSdk 35
-        versionCode 11
-        versionName '1.37'
+        versionCode 12
+        versionName '1.38'
     }
 
     // 发布签名：口令从全局 ~/.gradle/gradle.properties 读取，绝不写进仓库。
@@ -62,4 +62,6 @@ dependencies {
     implementation 'androidx.media3:media3-ui:1.11.1'
     implementation 'androidx.media3:media3-common:1.11.1'
     implementation 'com.google.code.gson:gson:2.11.0'
+
+    testImplementation 'junit:junit:4.13.2'
 }
