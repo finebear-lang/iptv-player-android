@@ -21,12 +21,17 @@ public class ChannelAdapter extends RecyclerView.Adapter<ChannelAdapter.VH> {
     private final OnSelect cb;
     private Map<String, String> nowMap = new HashMap<>();
     private long now = System.currentTimeMillis();
+    private boolean showGroup = false;
 
     public ChannelAdapter(List<Channel> data, List<Program> programs, OnSelect cb) {
         this.data = data == null ? new ArrayList<>() : data;
         this.programs = programs == null ? new ArrayList<>() : programs;
         this.cb = cb;
         buildNow();
+    }
+
+    public void setShowGroup(boolean show) {
+        this.showGroup = show;
     }
 
     public void setData(List<Channel> data, List<Program> programs) {
@@ -44,20 +49,21 @@ public class ChannelAdapter extends RecyclerView.Adapter<ChannelAdapter.VH> {
 
     private void buildNow() {
         nowMap.clear();
-        // XMLTV 时间为本地时间字符串，取当前时刻近似匹配
-        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("HHmm", java.util.Locale.getDefault());
+        now = System.currentTimeMillis();
+        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyyMMddHHmm", java.util.Locale.ROOT);
         String cur = sdf.format(new java.util.Date(now));
-        int curMin = Integer.parseInt(cur.substring(0, 2)) * 60 + Integer.parseInt(cur.substring(2));
         for (Program p : programs) {
-            String s = EpgParser.fmtTime(p.start).replace(":", "");
-            String e = EpgParser.fmtTime(p.end).replace(":", "");
+            String s = stamp12(p.start);
+            String e = stamp12(p.end);
             if (s.isEmpty() || e.isEmpty()) continue;
-            int sm = Integer.parseInt(s.substring(0, 2)) * 60 + Integer.parseInt(s.substring(2));
-            int em = Integer.parseInt(e.substring(0, 2)) * 60 + Integer.parseInt(e.substring(2));
-            if (curMin >= sm && curMin < em && !nowMap.containsKey(p.channelId)) {
+            if (s.compareTo(cur) <= 0 && cur.compareTo(e) < 0 && !nowMap.containsKey(p.channelId)) {
                 nowMap.put(p.channelId, p.title);
             }
         }
+    }
+
+    private static String stamp12(String raw) {
+        return raw != null && raw.length() >= 12 ? raw.substring(0, 12) : "";
     }
 
     @NonNull
@@ -71,6 +77,8 @@ public class ChannelAdapter extends RecyclerView.Adapter<ChannelAdapter.VH> {
     public void onBindViewHolder(@NonNull VH h, int pos) {
         Channel c = data.get(pos);
         h.name.setText(c.name);
+        h.group.setText(c.group);
+        h.group.setVisibility(showGroup ? View.VISIBLE : View.GONE);
         String n = nowMap.get(c.id);
         h.now.setText(n == null ? "" : n);
         h.itemView.setOnClickListener(v -> cb.onSelect(c));
@@ -80,10 +88,11 @@ public class ChannelAdapter extends RecyclerView.Adapter<ChannelAdapter.VH> {
     public int getItemCount() { return data.size(); }
 
     static class VH extends RecyclerView.ViewHolder {
-        TextView name, now;
+        TextView name, group, now;
         VH(View v) {
             super(v);
             name = v.findViewById(R.id.channelName);
+            group = v.findViewById(R.id.channelGroup);
             now = v.findViewById(R.id.channelNow);
         }
     }

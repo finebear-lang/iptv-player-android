@@ -11,19 +11,26 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
-
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
+import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 public class PlayerActivity extends AppCompatActivity {
 
     private ExoPlayer player;
     private int retryCount = 0;
+    private int failedSources = 0;
     private LinearLayout topBar;
     private LinearLayout bottomBar;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -31,12 +38,61 @@ public class PlayerActivity extends AppCompatActivity {
         topBar.animate().alpha(0f).setDuration(400).start();
         if (bottomBar != null) bottomBar.animate().alpha(0f).setDuration(400).start();
     };
+    private final Runnable refreshPrograms = new Runnable() {
+        @Override public void run() {
+            updateNowNext();
+            handler.postDelayed(this, 30000);
+        }
+    };
 
     /** 该频道的全部源。只有一个时「换源」按钮置灰。 */
-    private List<String> sources = new ArrayList<>();
+    private final List<Source> sources = new ArrayList<>();
     private int sourceIndex = 0;
     private TextView sourceBtn;
     private TextView sourceLabel;
+    private String channelId;
+    private List<Program> epgPrograms = new ArrayList<>();
+    private boolean isFullscreen = false;
+    private int normalOrientation;
+    private boolean resumeOnResume = false;
+
+    private final androidx.media3.common.Player.Listener playerListener =
+            new androidx.media3.common.Player.Listener() {
+                @Override
+                public void onIsPlayingChanged(boolean playing) {
+                    if (playing) {
+                        retryCount = 0;
+                        failedSources = 0;
+                    }
+                }
+
+                @Override
+                public void onPlayerError(PlaybackException e) {
+                    if (sources.isEmpty()) return;
+                    if (retryCount < 2) {
+                        retryCount++;
+                        handler.postDelayed(() -> {
+                            if (player != null) playCurrent();
+                        }, 1500);
+                    } else if (failedSources + 1 < sources.size()) {
+                        // 当前源重试两次仍失败 -> 自动换下一个源
+                        failedSources++;
+                        sourceIndex = (sourceIndex + 1) % sources.size();
+                        retryCount = 0;
+                        updateSourceUi();
+                        Toast.makeText(PlayerActivity.this,
+                                "线路失败，已换到源 " + (sourceIndex + 1) + "/" + sources.size(),
+                                Toast.LENGTH_SHORT).show();
+                        handler.postDelayed(() -> {
+                            if (player != null) playCurrent();
+                        }, 800);
+                    } else {
+                        Toast.makeText(PlayerActivity.this,
+                                sources.size() > 1 ? "该频道所有源都播放失败" : "该频道暂时无法播放，请换个频道试试",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                }
+            };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -44,74 +100,45 @@ public class PlayerActivity extends AppCompatActivity {
         setContentView(R.layout.activity_player);
 
         String name = getIntent().getStringExtra("name");
-        String id = getIntent().getStringExtra("id");
+        channelId = getIntent().getStringExtra("id");
         ((TextView) findViewById(R.id.playerTitle)).setText(name);
 
-        // 源列表：新版本传 urls，旧参数 url 作为兜底
-        ArrayList<String> urls = getIntent().getStringArrayListExtra("urls");
-        if (urls != null && !urls.isEmpty()) {
-            sources = new ArrayList<>(urls);
-        } else {
+        java.io.Serializable srcExtra = getIntent().getSerializableExtra("sources");
+        if (srcExtra instanceof List) {
+            for (Object o : (List<?>) srcExtra) {
+                if (o instanceof Source) sources.add((Source) o);
+            }
+        }
+        if (sources.isEmpty()) {
+            ArrayList<String> urls = getIntent().getStringArrayListExtra("urls");
+            if (urls != null) {
+                for (String u : urls) if (u != null && !u.isEmpty()) sources.add(new Source(u));
+            }
+        }
+        if (sources.isEmpty()) {
             String single = getIntent().getStringExtra("url");
-            if (single != null && !single.isEmpty()) sources.add(single);
+            if (single != null && !single.isEmpty()) sources.add(new Source(single));
         }
         sourceIndex = 0;
 
-        String cache = Loader.readCacheString(this, "epg.xml");
-        java.util.List<Program> ps = EpgParser.parse(cache);
-        String now = findNow(ps, id);
-        String next = findNext(ps, id);
-        ((TextView) findViewById(R.id.playerNow)).setText(now == null ? "" : now);
-        ((TextView) findViewById(R.id.playerNext)).setText(next == null ? "" : next);
-        // 完全没有节目信息时，把整条信息条隐掉，别留个空壳
-        bottomBar = findViewById(R.id.playerBottomBar);
-        if (now == null && next == null) {
-            bottomBar.setAlpha(0f);
-            bottomBar.setVisibility(View.GONE);
-        }
-
         topBar = findViewById(R.id.playerTopBar);
+        bottomBar = findViewById(R.id.playerBottomBar);
         sourceLabel = findViewById(R.id.playerSource);
         sourceBtn = findViewById(R.id.sourceBtn);
         updateSourceUi();
 
+        normalOrientation = getResources().getConfiguration().orientation;
         TextView fullBtn = findViewById(R.id.fullscreenBtn);
-        isFullscreen = getResources().getConfiguration().orientation
-                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        isFullscreen = normalOrientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         fullBtn.setText(isFullscreen ? "退出全屏" : "全屏");
         fullBtn.setOnClickListener(v -> toggleFullscreen());
-
         sourceBtn.setOnClickListener(v -> switchSource());
 
-        player = new ExoPlayer.Builder(this).build();
-        player.addListener(new androidx.media3.common.Player.Listener() {
-            @Override
-            public void onIsPlayingChanged(boolean playing) {
-                if (playing) retryCount = 0;
-            }
+        epgPrograms = EpgParser.parse(Loader.readCacheString(this, "epg.xml"));
+        updateNowNext();
+        handler.postDelayed(refreshPrograms, 30000);
 
-            @Override
-            public void onPlayerError(PlaybackException e) {
-                // 临时性中断（分片超时/403）自动重试；重试两次仍失败且有多源时，自动换源
-                if (retryCount < 2 && !sources.isEmpty()) {
-                    retryCount++;
-                    handler.postDelayed(() -> {
-                        if (player == null) return;
-                        if (sources.size() > 1 && retryCount == 2) {
-                            sourceIndex = (sourceIndex + 1) % sources.size();
-                            updateSourceUi();
-                        }
-                        playCurrent();
-                    }, 1500);
-                } else {
-                    Toast.makeText(PlayerActivity.this,
-                            sources.size() > 1 ? "该频道所有源都播放失败" : "该频道暂时无法播放，请换个频道试试",
-                            Toast.LENGTH_SHORT).show();
-                }
-            }
-        });
         PlayerView pv = findViewById(R.id.playerView);
-        pv.setPlayer(player);
         // 关掉 Media3 自带的控制条，否则会和自绘的顶栏/信息条抢画面
         pv.setUseController(false);
         // 拦截触摸：重现标题栏后再自动隐藏
@@ -119,15 +146,37 @@ public class PlayerActivity extends AppCompatActivity {
             if (event.getAction() == MotionEvent.ACTION_DOWN) showBarTemporarily();
             return false;
         });
+
         playCurrent();
         // 播放开始 5 秒后自动淡出标题栏
         handler.postDelayed(hideBar, 5000);
     }
 
     private void playCurrent() {
-        if (player == null || sources.isEmpty()) return;
-        String url = sources.get(sourceIndex);
-        player.setMediaItem(MediaItem.fromUri(url));
+        if (sources.isEmpty()) return;
+        Source src = sources.get(sourceIndex);
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(10000)
+                .setReadTimeoutMs(15000);
+        if (!src.userAgent.isEmpty()) http.setUserAgent(src.userAgent);
+        if (!src.referrer.isEmpty()) {
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Referer", src.referrer);
+            http.setDefaultRequestProperties(headers);
+        }
+        DefaultMediaSourceFactory msf = new DefaultMediaSourceFactory(this)
+                .setDataSourceFactory(http);
+        if (player != null) {
+            player.removeListener(playerListener);
+            player.release();
+            player = null;
+        }
+        player = new ExoPlayer.Builder(this).setMediaSourceFactory(msf).build();
+        player.addListener(playerListener);
+        PlayerView pv = findViewById(R.id.playerView);
+        pv.setPlayer(player);
+        player.setMediaItem(MediaItem.fromUri(src.url));
         player.prepare();
         player.play();
     }
@@ -139,6 +188,7 @@ public class PlayerActivity extends AppCompatActivity {
         }
         sourceIndex = (sourceIndex + 1) % sources.size();
         retryCount = 0;
+        failedSources = 0;
         updateSourceUi();
         playCurrent();
         showBarTemporarily();
@@ -161,13 +211,13 @@ public class PlayerActivity extends AppCompatActivity {
         }
     }
 
-    private boolean isFullscreen = false;
-
     private void toggleFullscreen() {
         isFullscreen = !isFullscreen;
         setRequestedOrientation(isFullscreen
                 ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                : (normalOrientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                        ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                        : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
         ((TextView) findViewById(R.id.fullscreenBtn)).setText(isFullscreen ? "退出全屏" : "全屏");
         showBarTemporarily();
     }
@@ -181,6 +231,23 @@ public class PlayerActivity extends AppCompatActivity {
         handler.postDelayed(hideBar, 3000);
     }
 
+    private void updateNowNext() {
+        if (bottomBar == null) return;
+        String now = findNow(epgPrograms, channelId);
+        String next = findNext(epgPrograms, channelId);
+        ((TextView) findViewById(R.id.playerNow)).setText(now == null ? "" : now);
+        ((TextView) findViewById(R.id.playerNext)).setText(next == null ? "" : next);
+        boolean show = now != null || next != null;
+        if (show) {
+            if (bottomBar.getVisibility() != View.VISIBLE) {
+                bottomBar.setVisibility(View.VISIBLE);
+                bottomBar.setAlpha(1f);
+            }
+        } else {
+            bottomBar.setVisibility(View.GONE);
+        }
+    }
+
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_BACK) {
@@ -191,63 +258,50 @@ public class PlayerActivity extends AppCompatActivity {
         return super.onKeyDown(keyCode, event);
     }
 
-    private String findNow(java.util.List<Program> ps, String cid) {
-        if (cid == null) return null;
-        int cm = nowMinutes();
+    private static String stamp12(String raw) {
+        return raw != null && raw.length() >= 12 ? raw.substring(0, 12) : "";
+    }
+
+    private String nowStamp() {
+        return new SimpleDateFormat("yyyyMMddHHmm", Locale.ROOT).format(new Date());
+    }
+
+    private String findNow(List<Program> ps, String cid) {
+        if (cid == null || ps == null) return null;
+        String now = nowStamp();
         for (Program p : ps) {
             if (!cid.equals(p.channelId)) continue;
-            if (!isToday(p.start)) continue;
-            int sm = minutesOf(p.start);
-            int em = minutesOf(p.end);
-            if (sm < 0 || em < 0) continue;
-            if (cm >= sm && cm < em) return p.title;
+            String s = stamp12(p.start);
+            String e = stamp12(p.end);
+            if (s.isEmpty() || e.isEmpty()) continue;
+            if (s.compareTo(now) <= 0 && now.compareTo(e) < 0) return p.title;
         }
         return null;
     }
 
-    /** 下一档节目，格式 "16:50 足球之夜"；当天已无节目则返回 null。 */
-    private String findNext(java.util.List<Program> ps, String cid) {
-        if (cid == null) return null;
-        int cm = nowMinutes();
+    /** 下一档节目；当天显示 "HH:mm 标题"，跨天加日期。 */
+    private String findNext(List<Program> ps, String cid) {
+        if (cid == null || ps == null) return null;
+        String now = nowStamp();
         Program best = null;
-        int bestStart = Integer.MAX_VALUE;
+        String bestStart = null;
         for (Program p : ps) {
             if (!cid.equals(p.channelId)) continue;
-            if (!isToday(p.start)) continue;
-            int sm = minutesOf(p.start);
-            if (sm < 0 || sm <= cm) continue;
-            if (sm < bestStart) {
-                bestStart = sm;
+            String s = stamp12(p.start);
+            if (s.isEmpty() || s.compareTo(now) <= 0) continue;
+            if (bestStart == null || s.compareTo(bestStart) < 0) {
+                bestStart = s;
                 best = p;
             }
         }
         if (best == null) return null;
-        String t = EpgParser.fmtTime(best.start);
-        return t.isEmpty() ? best.title : t + " " + best.title;
-    }
-
-    private int nowMinutes() {
-        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("HHmm", java.util.Locale.getDefault());
-        String cur = sdf.format(new java.util.Date());
-        return Integer.parseInt(cur.substring(0, 2)) * 60 + Integer.parseInt(cur.substring(2));
-    }
-
-    /** XMLTV 时间 20261130193000 -> 当天分钟数；无效返回 -1。 */
-    private int minutesOf(String raw) {
-        String hm = EpgParser.fmtTime(raw).replace(":", "");
-        if (hm.length() < 4) return -1;
-        try {
-            return Integer.parseInt(hm.substring(0, 2)) * 60 + Integer.parseInt(hm.substring(2));
-        } catch (NumberFormatException e) {
-            return -1;
-        }
-    }
-
-    /** start 的前 8 位是 yyyyMMdd，只取今天的节目，避免把明天的算进来。 */
-    private boolean isToday(String raw) {
-        if (raw == null || raw.length() < 8) return false;
-        java.text.SimpleDateFormat d = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault());
-        return raw.startsWith(d.format(new java.util.Date()));
+        String hm = bestStart.substring(8, 10) + ":" + bestStart.substring(10, 12);
+        String day = bestStart.substring(4, 8);
+        String today = now.substring(4, 8);
+        String prefix = day.equals(today)
+                ? hm
+                : bestStart.substring(4, 6) + "-" + bestStart.substring(6, 8) + " " + hm;
+        return prefix + " " + best.title;
     }
 
     @Override
@@ -258,15 +312,29 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (resumeOnResume && player != null) {
+            resumeOnResume = false;
+            player.play();
+        }
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
+        resumeOnResume = player != null && player.isPlaying();
         if (player != null) player.pause();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        handler.removeCallbacks(hideBar);
-        if (player != null) player.release();
+        handler.removeCallbacksAndMessages(null);
+        if (player != null) {
+            player.removeListener(playerListener);
+            player.release();
+            player = null;
+        }
     }
 }

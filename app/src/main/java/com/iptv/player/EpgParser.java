@@ -7,10 +7,20 @@ import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class EpgParser {
+
+    private static final Pattern TIME_PATTERN = Pattern.compile(
+            "^\\s*(\\d{8})(\\d{2})(\\d{2})(\\d{2})?\\s*([+-]\\d{2}:?\\d{2}|Z|UTC)?\\s*$",
+            Pattern.CASE_INSENSITIVE);
 
     public static List<Program> parse(String xml) {
         List<Program> list = new ArrayList<>();
@@ -38,8 +48,8 @@ public class EpgParser {
                     }
                     list.add(new Program(cid == null ? "" : cid,
                             title == null ? "" : title,
-                            start == null ? "" : start,
-                            end == null ? "" : end,
+                            normalizeTime(start),
+                            normalizeTime(end),
                             desc == null ? "" : desc));
                 }
                 type = p.next();
@@ -48,6 +58,43 @@ public class EpgParser {
             e.printStackTrace();
         }
         return list;
+    }
+
+    /**
+     * 把 XMLTV 时间（可能带 +0800 / +0000 / Z 时区）换算成设备本地时间，
+     * 统一输出 14 位 yyyyMMddHHmmss，后续的日期过滤 / 正在播出判断都按本地时间比较。
+     * 不带时区的按本地时间原样处理；解析失败原样返回。
+     */
+    static String normalizeTime(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim();
+        if (s.isEmpty()) return "";
+        Matcher m = TIME_PATTERN.matcher(s);
+        if (!m.matches()) return s;
+        String ymd = m.group(1);
+        String hh = m.group(2);
+        String mm = m.group(3);
+        String ss = m.group(4) == null ? "00" : m.group(4);
+        String tz = m.group(5);
+        try {
+            SimpleDateFormat in = new SimpleDateFormat("yyyyMMddHHmmss", Locale.ROOT);
+            in.setLenient(false);
+            if (tz == null || tz.isEmpty()) {
+                in.setTimeZone(TimeZone.getDefault());
+            } else if (tz.equalsIgnoreCase("Z") || tz.equalsIgnoreCase("UTC")) {
+                in.setTimeZone(TimeZone.getTimeZone("UTC"));
+            } else {
+                String sign = tz.substring(0, 1);
+                String digits = tz.substring(1).replace(":", "");
+                in.setTimeZone(TimeZone.getTimeZone("GMT" + sign + digits));
+            }
+            Date d = in.parse(ymd + hh + mm + ss);
+            SimpleDateFormat out = new SimpleDateFormat("yyyyMMddHHmmss", Locale.ROOT);
+            out.setTimeZone(TimeZone.getDefault());
+            return out.format(d);
+        } catch (Exception e) {
+            return s;
+        }
     }
 
     /**
@@ -61,7 +108,7 @@ public class EpgParser {
             Program p = list.get(i);
             String ps = p.start != null && p.start.length() >= 12 ? p.start.substring(0, 12) : "";
             String pe = p.end != null && p.end.length() >= 12 ? p.end.substring(0, 12) : "";
-            if (!ps.isEmpty() && ps.compareTo(nowStamp) <= 0 && nowStamp.compareTo(pe) < 0) return i;
+            if (!ps.isEmpty() && !pe.isEmpty() && ps.compareTo(nowStamp) <= 0 && nowStamp.compareTo(pe) < 0) return i;
         }
         for (int i = 0; i < list.size(); i++) {
             Program p = list.get(i);
@@ -70,7 +117,7 @@ public class EpgParser {
         return -1;
     }
 
-    /** 格式化 XMLTV 时间 20261130193000 +0800 -> "19:30" */
+    /** 格式化（已换算到本地的）XMLTV 时间 20261130193000 -> "19:30" */
     public static String fmtTime(String raw) {
         if (raw == null || raw.length() < 12) return "";
         String hm = raw.substring(8, 12);

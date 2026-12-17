@@ -34,9 +34,9 @@ public class SettingsActivity extends AppCompatActivity {
             }
             Store.save(this, m, e);
             Store.saveGrokKey(this, k);
-            // 清缓存，下次重新拉取
-            Store.cache(this, "channels.m3u").delete();
-            Store.cache(this, "epg.xml").delete();
+            // 清缓存（含 ETag/Last-Modified），下次重新拉取
+            Loader.deleteCache(this, "channels.m3u");
+            Loader.deleteCache(this, "epg.xml");
             Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
             finish();
         });

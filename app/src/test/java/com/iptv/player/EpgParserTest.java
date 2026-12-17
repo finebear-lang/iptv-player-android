@@ -6,6 +6,7 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TimeZone;
 
 public class EpgParserTest {
 
@@ -47,5 +48,19 @@ public class EpgParserTest {
 
     @Test public void emptyList() {
         assertEquals(-1, EpgParser.indexOfNow(new ArrayList<>(), "202612121210"));
+    }
+
+    @Test public void normalizesTimezoneToLocal() {
+        TimeZone old = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Shanghai"));
+            assertEquals("20261212200000", EpgParser.normalizeTime("20261212120000 +0000"));
+            assertEquals("20261212120000", EpgParser.normalizeTime("20261212120000 +0800"));
+            assertEquals("20261212200000", EpgParser.normalizeTime("20261212120000Z"));
+            assertEquals("20261212120000", EpgParser.normalizeTime("20261212120000"));
+            assertEquals("20261212120000", EpgParser.normalizeTime("202612121200 +0800"));
+        } finally {
+            TimeZone.setDefault(old);
+        }
     }
 }

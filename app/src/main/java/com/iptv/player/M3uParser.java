@@ -3,14 +3,16 @@ package com.iptv.player;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class M3uParser {
 
     /**
      * 解析订阅。同一个 tvg-id（没有则用 分组+名称）出现多次时**合并成一个频道**，
-     * 多个 URL 按清单顺序收进 Channel.urls，供播放页切换源。
-     * 这样列表里不会出现两条同名频道，坏源过滤仍然逐条生效。
+     * 多个地址按清单顺序收进 Channel.sources，供播放页切换源；每个源可以带
+     * #EXTVLCOPT 里的 User-Agent / Referer。
+     * 坏源过滤仍然逐条生效。
      */
     public static List<Channel> parse(String content) {
         List<Channel> list = new ArrayList<>();
@@ -19,8 +21,10 @@ public class M3uParser {
 
         String[] lines = content.split("\\r?\\n");
         String id = "", name = "", group = "", logo = "";
+        String userAgent = "", referrer = "";
         for (String raw : lines) {
             String line = raw.trim();
+            if (line.isEmpty()) continue;
             if (line.startsWith("#EXTINF")) {
                 id = attr(line, "tvg-id");
                 name = attr(line, "tvg-name");
@@ -30,23 +34,40 @@ public class M3uParser {
                     int c = line.indexOf(',');
                     if (c > 0) name = line.substring(c + 1).trim();
                 }
-            } else if (!line.isEmpty() && !line.startsWith("#")) {
+                userAgent = "";
+                referrer = "";
+            } else if (line.startsWith("#EXTGRP:")) {
+                String g = line.substring("#EXTGRP:".length()).trim();
+                if (!g.isEmpty()) group = g;
+            } else if (line.startsWith("#EXTVLCOPT:")) {
+                String opt = line.substring("#EXTVLCOPT:".length()).trim();
+                int eq = opt.indexOf('=');
+                if (eq > 0) {
+                    String k = opt.substring(0, eq).trim().toLowerCase(Locale.ROOT);
+                    String v = opt.substring(eq + 1).trim();
+                    if (k.contains("user-agent")) userAgent = v;
+                    else if (k.contains("referer") || k.contains("referrer")) referrer = v;
+                }
+            } else if (!line.startsWith("#")) {
                 if (!name.isEmpty() && (line.startsWith("http://") || line.startsWith("https://"))
                         && !isBadUrl(line)) {
                     String g = group.isEmpty() ? "其他" : group;
                     String key = id.isEmpty() ? (g + "|" + name) : id;
                     Channel ch = built.get(key);
+                    Source src = new Source(line, userAgent, referrer);
                     if (ch == null) {
-                        List<String> urls = new ArrayList<>();
-                        urls.add(line);
-                        ch = new Channel(id, name, g, logo, urls);
+                        List<Source> sources = new ArrayList<>();
+                        sources.add(src);
+                        ch = new Channel(id, name, g, logo, sources);
                         built.put(key, ch);
                         list.add(ch);
-                    } else if (!ch.urls.contains(line)) {
-                        ch.urls.add(line);
+                    } else if (!ch.hasSource(line)) {
+                        ch.sources.add(src);
                     }
                 }
                 id = name = group = logo = "";
+                userAgent = "";
+                referrer = "";
             }
         }
         return list;

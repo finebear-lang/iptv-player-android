@@ -14,6 +14,7 @@ public class EpgChannelAdapter extends RecyclerView.Adapter<EpgChannelAdapter.VH
     public interface OnSelect { void onSelect(Channel ch); }
 
     private List<Channel> data;
+    private boolean showGroup;
     private final OnSelect cb;
 
     public EpgChannelAdapter(List<Channel> data, OnSelect cb) {
@@ -21,8 +22,9 @@ public class EpgChannelAdapter extends RecyclerView.Adapter<EpgChannelAdapter.VH
         this.cb = cb;
     }
 
-    public void setData(List<Channel> data) {
+    public void setData(List<Channel> data, boolean showGroup) {
         this.data = data;
+        this.showGroup = showGroup;
         notifyDataSetChanged();
     }
 
@@ -36,7 +38,7 @@ public class EpgChannelAdapter extends RecyclerView.Adapter<EpgChannelAdapter.VH
     @Override
     public void onBindViewHolder(@NonNull VH h, int pos) {
         Channel c = data.get(pos);
-        h.text.setText(c.name);
+        h.text.setText(showGroup ? c.name + " · " + c.group : c.name);
         h.itemView.setOnClickListener(v -> cb.onSelect(c));
     }
 

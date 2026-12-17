@@ -11,29 +11,41 @@ public class Channel {
     public final String logo;
     /** 第一个源，保持旧调用方兼容。 */
     public final String url;
-    /** 该频道的全部可用源，按清单里的出现顺序；至少 1 个。 */
+    /** 该频道的全部可用源地址（按清单顺序）；至少 1 个。 */
     public final List<String> urls;
+    /** 全部源及其请求头（#EXTVLCOPT 的 UA / Referer）。 */
+    public final List<Source> sources;
 
     public Channel(String id, String name, String group, String logo, String url) {
-        this(id, name, group, logo, Collections.singletonList(url));
+        this(id, name, group, logo, Collections.singletonList(new Source(url)));
     }
 
-    public Channel(String id, String name, String group, String logo, List<String> urls) {
+    public Channel(String id, String name, String group, String logo, List<Source> sources) {
         this.id = id;
         this.name = name;
         this.group = group;
         this.logo = logo;
-        List<String> list = urls == null ? new ArrayList<>() : new ArrayList<>(urls);
-        this.urls = list;
-        this.url = list.isEmpty() ? "" : list.get(0);
+        List<Source> list = sources == null ? new ArrayList<>() : new ArrayList<>(sources);
+        this.sources = list;
+        List<String> u = new ArrayList<>();
+        for (Source s : list) u.add(s.url);
+        this.urls = u;
+        this.url = u.isEmpty() ? "" : u.get(0);
     }
 
     public int sourceCount() {
-        return urls.size();
+        return sources.size();
     }
 
     public String urlAt(int index) {
-        if (index < 0 || index >= urls.size()) return url;
-        return urls.get(index);
+        if (index < 0 || index >= sources.size()) return url;
+        return sources.get(index).url;
+    }
+
+    public boolean hasSource(String url) {
+        for (Source s : sources) {
+            if (s.url.equals(url)) return true;
+        }
+        return false;
     }
 }

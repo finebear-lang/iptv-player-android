@@ -76,7 +76,7 @@ public class EpgActivity extends AppCompatActivity {
                 portrait ? LinearLayoutManager.HORIZONTAL : LinearLayoutManager.VERTICAL, false));
         GroupAdapter groupAdapter = new GroupAdapter(groups, g -> {
             currentGroup = g;
-            applyChannels("");
+            applyChannels(currentQuery());
         });
         groupList.setAdapter(groupAdapter);
 
@@ -97,7 +97,7 @@ public class EpgActivity extends AppCompatActivity {
             Intent i = new Intent(this, PlayerActivity.class);
             i.putExtra("name", ch.name);
             i.putExtra("url", ch.url);
-            i.putStringArrayListExtra("urls", new java.util.ArrayList<>(ch.urls));
+            i.putExtra("sources", new java.util.ArrayList<>(ch.sources));
             i.putExtra("id", ch.id);
             startActivity(i);
         }, this::askSummary);
@@ -119,13 +119,22 @@ public class EpgActivity extends AppCompatActivity {
         }
     }
 
+    private String currentQuery() {
+        return ((EditText) findViewById(R.id.epgSearch)).getText().toString().trim().toLowerCase();
+    }
+
     private void applyChannels(String q) {
+        boolean searching = !q.isEmpty();
         List<Channel> filtered = new ArrayList<>();
         for (Channel c : allChannels) {
-            if (currentGroup != null && !currentGroup.equals(c.group)) continue;
-            if (q.isEmpty() || c.name.toLowerCase().contains(q)) filtered.add(c);
+            if (!searching && currentGroup != null && !currentGroup.equals(c.group)) continue;
+            if (searching) {
+                if (c.name.toLowerCase().contains(q) || c.group.toLowerCase().contains(q)) filtered.add(c);
+            } else {
+                filtered.add(c);
+            }
         }
-        channelAdapter.setData(filtered);
+        channelAdapter.setData(filtered, searching);
         // 自动选第一个显示节目
         if (!filtered.isEmpty()) {
             currentChannel = filtered.get(0);
