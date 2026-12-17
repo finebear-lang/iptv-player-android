@@ -5,7 +5,7 @@
 [![Build APK](https://github.com/finebear-lang/iptv-player-android/actions/workflows/build.yml/badge.svg)](https://github.com/finebear-lang/iptv-player-android/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A lightweight Android IPTV player for **M3U playlists** and **XMLTV EPG**, built for TV boxes, tablets and phones — driven by a remote control or by touch. The release APK is about **3.2 MB**.
+A lightweight Android IPTV player for **M3U playlists** and **XMLTV EPG**, built for TV boxes, tablets and phones — driven by a remote control or by touch. The release APK is about **2.8 MB**.
 
 > ⚠️ **This repository contains no playlist, channel list or EPG endpoint.** On first launch, open Settings and enter **your own** M3U URL. This is a player only: it does not provide, host or distribute any content.
 
@@ -25,7 +25,7 @@ A lightweight Android IPTV player for **M3U playlists** and **XMLTV EPG**, built
 - **Programme info bar** — the player shows the current and next programme from the EPG, refreshed every 30 seconds, including programmes crossing midnight
 - **AI programme summaries** (optional) — long-press a programme for a one-line summary from Grok
 - **Privacy tightened by default** — system backup off, the API domain pinned to TLS, internal screens not exported
-- **Small package** — R8 and resource shrinking since 1.35; about 3.2 MB with the new high-res icon and About illustration
+- **Small package** — R8 and resource shrinking since 1.35, release APK about 2.8 MB
 
 ## Screenshots
 
@@ -162,13 +162,13 @@ A review against Apple's eight HIG principles is written up in [docs/design.md](
 
 **Verified:** 16 JVM unit tests pass (M3U headers/merge/dead sources, GBK and gzip decoding, EPG time zones/current programme); `assembleRelease`, R8 and APK signature checks pass; the manifest was checked (`allowBackup=false`, `api.x.ai` pinned to TLS, internal components not exported); CI builds debug and release.
 
-**Not verified:** playback on a real device (the build machine has none); the 1.39 cache-first/global search/GBK and gzip playlists/EPG time zones/UA-Referer sources and new icons still need an on-device pass; the Grok summary has only been reviewed in code — no full request with a real key. Before publishing broadly, install it on a device, play one HLS source, and try one long-press with a key.
+**Not verified:** playback on a real device (the build machine has none); the 1.39 cache-first/global search/GBK and gzip playlists/EPG time zones/UA-Referer sources still need an on-device pass; the Grok summary has only been reviewed in code — no full request with a real key. Before publishing broadly, install it on a device, play one HLS source, and try one long-press with a key.
 
 ## Changelog
 
 | When | Version | What changed |
 |---|---|---|
-| 2026-12-17 | **1.39** | Cache-first playlists/EPG with background ETag/Last-Modified refresh (5-minute throttle, atomic writes); cross-group search showing the group; M3U GBK/GB18030, gzip and `#EXTVLCOPT` User-Agent/Referer; XMLTV time zones and midnight-crossing programmes; periodic player programme bar and improved source fallback; new high-res icon (adaptive included) and About illustration |
+| 2026-12-17 | **1.39** | Cache-first playlists/EPG with background ETag/Last-Modified refresh (5-minute throttle, atomic writes); cross-group search showing the group; M3U GBK/GB18030, gzip and `#EXTVLCOPT` User-Agent/Referer; XMLTV time zones and midnight-crossing programmes; periodic player programme bar and improved source fallback |
 | 2026-12-12 | **1.38** | EPG now scrolls to and highlights the currently airing programme (start-inclusive, end-exclusive; falls back to the next one); extracted `EpgParser.indexOfNow` with 7 unit tests |
 | 2026-12-11 | **1.37** | Design review: single primary action; button contrast 3.94 → 5.51; focus ring instead of solid fill; 48dp group targets; fixed two API calls that crashed on Android 6 |
 | 2026-12-10 19:45 | **1.36** | Release signing wired into the build: keystore path and passwords are read from the local `~/.gradle/gradle.properties` and **never ship with the repo**; `*.jks` / `*.keystore` are now git-ignored. Falls back to the debug key when no keystore is present; CI artifacts are renamed by actual signature type (`-UNSIGNED` / `-DEBUG-SIGNED`) so they cannot be mistaken for a release build |

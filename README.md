@@ -5,7 +5,7 @@
 [![Build APK](https://github.com/finebear-lang/iptv-player-android/actions/workflows/build.yml/badge.svg)](https://github.com/finebear-lang/iptv-player-android/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-一个轻量的 Android IPTV 播放器，支持 **M3U 订阅**与 **XMLTV 节目单（EPG）**，为电视盒子 / 平板 / 手机设计，遥控器与触屏都能用。release 包约 **3.2 MB**。
+一个轻量的 Android IPTV 播放器，支持 **M3U 订阅**与 **XMLTV 节目单（EPG）**，为电视盒子 / 平板 / 手机设计，遥控器与触屏都能用。release 包约 **2.8 MB**。
 
 > ⚠️ **本仓库不含任何订阅源、频道列表或节目单地址。** 首次启动请在「设置」里填入**你自己的** M3U 地址。本项目只是播放器，不提供、不托管、不分发任何内容。
 
@@ -25,7 +25,7 @@
 - **节目信息条**：播放页底部显示当前节目与下一档节目（来自 EPG），每 30 秒刷新，跨午夜也能对上
 - **AI 节目摘要**（可选）：长按节目，用 Grok API 把节目简介压成一句中文
 - **隐私默认收紧**：关闭系统备份、密钥域名强制 TLS、内部页面不对外导出（详见下文）
-- **小体积**：1.35 起启用 R8 + 资源压缩；1.39 加入高清图标与关于页插画后 release 包约 3.2 MB
+- **小体积**：1.35 起启用 R8 + 资源压缩，release 包约 2.8 MB
 
 ## 截图
 
@@ -162,13 +162,13 @@ app/src/main/java/com/iptv/player/
 
 **已验证**：16 个 JVM 单测通过（M3U 请求头/合并/坏源、GBK 与 gzip 解码、EPG 时区/当前节目定位）；`assembleRelease`、R8 混淆与 APK 签名通过；清单核对（`allowBackup=false`、`api.x.ai` 强制 TLS、内部组件不导出）；CI 构建 debug + release 通过。
 
-**未验证**：真机播放仍未实测（构建环境没有设备）；1.39 的缓存优先/跨分组搜索/GBK 与 gzip 订阅/EPG 时区/UA·Referer 源和新图标需要在真机上回归；Grok 摘要只在代码层面复核过、没有用真实 Key 跑过一次完整请求。建议自己装一台设备播一个 HLS 源、再配一个 Key 试一次长按，再对外发布。
+**未验证**：真机播放仍未实测（构建环境没有设备）；1.39 的缓存优先/跨分组搜索/GBK 与 gzip 订阅/EPG 时区/UA·Referer 源需要在真机上回归；Grok 摘要只在代码层面复核过、没有用真实 Key 跑过一次完整请求。建议自己装一台设备播一个 HLS 源、再配一个 Key 试一次长按，再对外发布。
 
 ## 更新日志
 
 | 时间 | 版本 | 变更 |
 |---|---|---|
-| 2026-12-17 | **1.39** | 订阅/EPG 启动先显示缓存、后台 ETag/Last-Modified 条件刷新（5 分钟节流、原子写）；跨分组搜索并显示分组；M3U 支持 GBK/GB18030、gzip 与 `#EXTVLCOPT` User-Agent/Referer；XMLTV 时区换算与跨午夜；播放页节目条定时刷新、换源重试改进；新高清图标（含自适应图标）与关于页插画 |
+| 2026-12-17 | **1.39** | 订阅/EPG 启动先显示缓存、后台 ETag/Last-Modified 条件刷新（5 分钟节流、原子写）；跨分组搜索并显示分组；M3U 支持 GBK/GB18030、gzip 与 `#EXTVLCOPT` User-Agent/Referer；XMLTV 时区换算与跨午夜；播放页节目条定时刷新、换源重试改进 |
 | 2026-12-12 | **1.38** | 节目单打开时自动定位到正在播出的节目并高亮（左闭右开；不在时段内落到下一档）；定位逻辑抽成 `EpgParser.indexOfNow` 并加 7 个单测 |
 | 2026-12-11 | **1.37** | 设计评审：只留一个主按钮；按钮对比度 3.94 → 5.51；分组焦点改描边、最小高度 48dp；修掉 Android 6 上会崩溃的两处 API |
 | 2026-12-10 19:45 | **1.36** | 发布签名接入构建流程：打包时从本机 `~/.gradle/gradle.properties` 读取密钥与口令，**不随仓库分发**；`*.jks` / `*.keystore` 已加入 `.gitignore`。本机没有密钥时自动退回调试签名；CI 产物按实际签名类型改名（`-UNSIGNED` / `-DEBUG-SIGNED`），避免被误当正式包 |
