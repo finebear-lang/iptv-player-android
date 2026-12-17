@@ -168,6 +168,7 @@ app/src/main/java/com/iptv/player/
 
 | 时间 | 版本 | 变更 |
 |---|---|---|
+| 2026-12-17 | **1.40** | **修复 1.39 竖屏必崩**：`layout-port/item_channel.xml` 漏加 `channelGroup`，`ChannelAdapter` 绑定数据时 `TextView.setText` 空指针（横屏电视不受影响）。已补齐竖屏布局，并在 `ChannelAdapter` 给三个绑定控件加判空防护 |
 | 2026-12-17 | **1.39** | 订阅/EPG 启动先显示缓存、后台 ETag/Last-Modified 条件刷新（5 分钟节流、原子写）；跨分组搜索并显示分组；M3U 支持 GBK/GB18030、gzip 与 `#EXTVLCOPT` User-Agent/Referer；XMLTV 时区换算与跨午夜；播放页节目条定时刷新、换源重试改进 |
 | 2026-12-12 | **1.38** | 节目单打开时自动定位到正在播出的节目并高亮（左闭右开；不在时段内落到下一档）；定位逻辑抽成 `EpgParser.indexOfNow` 并加 7 个单测 |
 | 2026-12-11 | **1.37** | 设计评审：只留一个主按钮；按钮对比度 3.94 → 5.51；分组焦点改描边、最小高度 48dp；修掉 Android 6 上会崩溃的两处 API |

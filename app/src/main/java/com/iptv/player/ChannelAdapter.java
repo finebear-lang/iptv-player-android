@@ -76,11 +76,13 @@ public class ChannelAdapter extends RecyclerView.Adapter<ChannelAdapter.VH> {
     @Override
     public void onBindViewHolder(@NonNull VH h, int pos) {
         Channel c = data.get(pos);
-        h.name.setText(c.name);
-        h.group.setText(c.group);
-        h.group.setVisibility(showGroup ? View.VISIBLE : View.GONE);
+        if (h.name != null) h.name.setText(c.name);
+        if (h.group != null) {
+            h.group.setText(c.group);
+            h.group.setVisibility(showGroup ? View.VISIBLE : View.GONE);
+        }
         String n = nowMap.get(c.id);
-        h.now.setText(n == null ? "" : n);
+        if (h.now != null) h.now.setText(n == null ? "" : n);
         h.itemView.setOnClickListener(v -> cb.onSelect(c));
     }
 

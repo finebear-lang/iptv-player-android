@@ -168,6 +168,7 @@ A review against Apple's eight HIG principles is written up in [docs/design.md](
 
 | When | Version | What changed |
 |---|---|---|
+| 2026-12-17 | **1.40** | **Fix 1.39 crash on portrait phones/tablets**: `layout-port/item_channel.xml` was missing `channelGroup`, so `ChannelAdapter` NPE'd on `TextView.setText` (landscape TVs were unaffected). Ported layout added the view; `ChannelAdapter` now null-checks the three bound views |
 | 2026-12-17 | **1.39** | Cache-first playlists/EPG with background ETag/Last-Modified refresh (5-minute throttle, atomic writes); cross-group search showing the group; M3U GBK/GB18030, gzip and `#EXTVLCOPT` User-Agent/Referer; XMLTV time zones and midnight-crossing programmes; periodic player programme bar and improved source fallback |
 | 2026-12-12 | **1.38** | EPG now scrolls to and highlights the currently airing programme (start-inclusive, end-exclusive; falls back to the next one); extracted `EpgParser.indexOfNow` with 7 unit tests |
 | 2026-12-11 | **1.37** | Design review: single primary action; button contrast 3.94 → 5.51; focus ring instead of solid fill; 48dp group targets; fixed two API calls that crashed on Android 6 |
