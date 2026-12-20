@@ -10,6 +10,65 @@
         android:layout_height="match_parent"
         android:keepScreenOn="true" />
 
+    <!-- 广播模式：不显示视频黑屏，改为声波/频谱可视化面板（仅 isRadio 时显示） -->
+    <FrameLayout
+        android:id="@+id/radioPanel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <com.iptv.player.RadioVisualizerView
+            android:id="@+id/radioVisualizer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <LinearLayout
+            android:id="@+id/radioText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:orientation="vertical"
+            android:gravity="center_horizontal"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp">
+
+            <TextView
+                android:id="@+id/radioBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingTop="5dp"
+                android:paddingBottom="5dp"
+                android:background="@drawable/radio_badge_bg"
+                android:textColor="#FF7FB2FF"
+                android:textSize="13sp"
+                android:letterSpacing="0.12"
+                android:text="广播电台 · FM" />
+
+            <TextView
+                android:id="@+id/radioName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:textColor="@color/text"
+                android:textSize="30sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/radioState"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/text2"
+                android:textSize="15sp"
+                android:text="正在连接…" />
+        </LinearLayout>
+    </FrameLayout>
+
     <LinearLayout
         android:id="@+id/playerTopBar"
         android:layout_width="match_parent"

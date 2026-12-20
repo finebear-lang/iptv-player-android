@@ -10,8 +10,8 @@ android {
         applicationId 'com.iptv.player'
         minSdk 23
         targetSdk 35
-        versionCode 14
-        versionName '1.40'
+        versionCode 17
+        versionName '1.43'
     }
 
     // 发布签名：口令从全局 ~/.gradle/gradle.properties 读取，绝不写进仓库。

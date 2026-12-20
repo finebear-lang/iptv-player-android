@@ -70,6 +70,7 @@ public class MainActivity extends AppCompatActivity {
             Intent i = new Intent(this, PlayerActivity.class);
             i.putExtra("name", channel.name);
             i.putExtra("url", channel.url);
+            i.putExtra("radio", channel.radio);
             i.putExtra("id", channel.id);
             i.putExtra("sources", new java.util.ArrayList<>(channel.sources));
             startActivity(i);

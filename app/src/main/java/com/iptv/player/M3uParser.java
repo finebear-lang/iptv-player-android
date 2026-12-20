@@ -22,10 +22,12 @@ public class M3uParser {
         String[] lines = content.split("\\r?\\n");
         String id = "", name = "", group = "", logo = "";
         String userAgent = "", referrer = "";
+        boolean radio = false;
         for (String raw : lines) {
             String line = raw.trim();
             if (line.isEmpty()) continue;
             if (line.startsWith("#EXTINF")) {
+                radio = "true".equalsIgnoreCase(attr(line, "radio"));
                 id = attr(line, "tvg-id");
                 name = attr(line, "tvg-name");
                 logo = attr(line, "tvg-logo");
@@ -34,6 +36,7 @@ public class M3uParser {
                     int c = line.indexOf(',');
                     if (c > 0) name = line.substring(c + 1).trim();
                 }
+                name = cleanName(name);
                 userAgent = "";
                 referrer = "";
             } else if (line.startsWith("#EXTGRP:")) {
@@ -58,19 +61,53 @@ public class M3uParser {
                     if (ch == null) {
                         List<Source> sources = new ArrayList<>();
                         sources.add(src);
-                        ch = new Channel(id, name, g, logo, sources);
+                        ch = new Channel(id, name, g, logo, sources, radio);
                         built.put(key, ch);
                         list.add(ch);
-                    } else if (!ch.hasSource(line)) {
-                        ch.sources.add(src);
+                    } else {
+                        if (radio) ch.radio = true;
+                        if (!ch.hasSource(line)) ch.sources.add(src);
                     }
                 }
                 id = name = group = logo = "";
                 userAgent = "";
                 referrer = "";
+                radio = false;
             }
         }
         return list;
+    }
+
+    /**
+     * 清理频道名：去掉 Unicode 私用区字形（如目录源里 CNR-8 民族之声 后面那串 \uE2CB…，字体里没有会显示成方块）、
+     * 控制符、零宽字符与替换符，连续空白收成一个空格并去首尾空白。
+     */
+    private static String cleanName(String s) {
+        if (s == null || s.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder(s.length());
+        boolean lastSpace = false;
+        for (int i = 0; i < s.length(); ) {
+            int cp = s.codePointAt(i);
+            i += Character.charCount(cp);
+            boolean drop = (cp >= 0xE000 && cp <= 0xF8FF)
+                    || (cp >= 0xF0000 && cp <= 0x10FFFD)
+                    || (cp >= 0xFE00 && cp <= 0xFE0F)
+                    || (cp >= 0xE0100 && cp <= 0xE01EF)
+                    || cp == 0xFFFD || cp == 0x200B || cp == 0x200C || cp == 0x200D || cp == 0xFEFF
+                    || cp < 0x20;
+            if (drop) continue;
+            boolean space = Character.isWhitespace(cp) || cp == 0xA0 || cp == 0x3000;
+            if (space) {
+                if (!lastSpace && sb.length() > 0) sb.append(' ');
+                lastSpace = true;
+            } else {
+                sb.appendCodePoint(cp);
+                lastSpace = false;
+            }
+        }
+        int end = sb.length();
+        while (end > 0 && sb.charAt(end - 1) == ' ') end--;
+        return sb.substring(0, end);
     }
 
     // 过滤坏源：咪咕数字ID（返回非视频流，播不了）。

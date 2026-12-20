@@ -51,4 +51,30 @@ public class M3uParserTest {
         assertEquals(1, ch.size());
         assertEquals("ok2", ch.get(0).id);
     }
+    @Test public void parsesRadioFlagAndMerges() {
+        String m3u = "#EXTM3U\n"
+                + "#EXTINF:-1 tvg-id=\"dal\" tvg-name=\"大连交通广播\" radio=\"true\" group-title=\"广播\",大连交通广播\n"
+                + "http://example.com/pass/radio-cn-dalian-12\n"
+                + "#EXTINF:-1 tvg-id=\"tv\" tvg-name=\"CCTV1\" group-title=\"央视\",CCTV-1\n"
+                + "http://example.com/live/cctv1.m3u8\n"
+                + "#EXTINF:-1 tvg-id=\"dal\" tvg-name=\"大连交通广播\" radio=\"true\" group-title=\"广播\",大连交通广播\n"
+                + "http://example.com/pass/radio-cn-dalian-12-b\n";
+        List<Channel> ch = M3uParser.parse(m3u);
+        assertEquals(2, ch.size());
+        assertEquals(true, ch.get(0).radio);
+        assertEquals(2, ch.get(0).sources.size());
+        assertEquals(false, ch.get(1).radio);
+    }
+
+    @Test public void stripsPrivateUseGlyphsFromName() {
+        String m3u = "#EXTM3U\n"
+                + "#EXTINF:-1 tvg-id=\"cnr8\" tvg-name=\"CNR-8 \u6c11\u65cf\u4e4b\u58f0 \uc870\uc120\uc5b4\ubc29\uc1a1 \ue2cb\ue328\ue289 \ue2d4\ue29d\" group-title=\"\u5168\u56fd\u5e7f\u64ad\",CNR-8\n"
+                + "http://example.com/pass/radio-rb-cn-1234abcd\n"
+                + "#EXTINF:-1 tvg-id=\"g\" tvg-name=\"  \u4e2d\u592e  \ue2cb\u7535\u53f0  \" group-title=\"\u5e7f\u64ad\",x\n"
+                + "http://example.com/pass/radio-rb-cn-5678abcd\n";
+        List<Channel> ch = M3uParser.parse(m3u);
+        assertEquals(2, ch.size());
+        assertEquals("CNR-8 \u6c11\u65cf\u4e4b\u58f0 \uc870\uc120\uc5b4\ubc29\uc1a1", ch.get(0).name);
+        assertEquals("\u4e2d\u592e \u7535\u53f0", ch.get(1).name);
+    }
 }
