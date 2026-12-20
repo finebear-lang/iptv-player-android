@@ -163,7 +163,9 @@ A review against Apple's eight HIG principles is written up in [docs/design.md](
 
 **Verified:** 18 JVM unit tests pass (M3U headers/merge/dead sources, radio flag and name cleanup, GBK and gzip decoding, EPG time zones/current programme); `assembleRelease`, R8 and APK signature checks pass; the manifest was checked (`allowBackup=false`, `api.x.ai` pinned to TLS, internal components not exported); CI builds debug and release.
 
-**Not verified:** playback on a real device (the build machine has none); the 1.43 radio playback/visualisation/reconnect and proxied sources, plus the 1.39 cache-first/global search/GBK and gzip playlists/EPG time zones/UA-Referer sources still need an on-device pass; the Grok summary has only been reviewed in code — no full request with a real key. Before publishing broadly, install it on a device, play one HLS source, and try one long-press with a key.
+**Verified on device** (Xiaomi M332BF / Android 17, 2026-12-20, clean build 1.43): portrait launch and the 884-channel list work; cross-group search for `CCTV` returned 33 channels with their group labels; the EPG highlighted “正在播出 13:35-13:50 味解乡愁” (matching Beijing time), and EPG search for `CNR` listed channels with group labels; EPG → 辽宁广播 → 大连交通广播 → 文艺大连 opened the radio player showing “正在播放 · 广播” with the sound-wave/spectrum visual; CNR-1 中国之声 opened from main-list search and played.
+
+**Not verified:** radio automatic reconnect after errors/stalled buffering, edge cases of HLS/progressive detection, GBK/gzip playlists and `#EXTVLCOPT` UA/Referer sources, and cache-first/background refresh details have not been individually re-tested on device; the Grok summary has not been run with a real key; the 1.37 visual review has not been repeated.
 
 ## Changelog
 
