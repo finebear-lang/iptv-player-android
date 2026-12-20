@@ -33,6 +33,7 @@ public class RadioVisualizerView extends View {
     private float energy = 0.22f;        // 平滑能量 0.1~1
     private boolean running = false;
     private long lastNs = 0L;
+    private float bottomInset = 0f;       // 底部节目信息条占用的像素，频谱柱避开
 
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
@@ -64,6 +65,15 @@ public class RadioVisualizerView extends View {
     /** 是否处于缓冲/连接状态：动画降速到小幅度等待。 */
     public void setBuffering(boolean buffering) {
         this.buffering = buffering;
+    }
+
+    /** 底部信息条高度（px）：频谱柱底边抬高到它上方。 */
+    public void setBottomInset(float px) {
+        float v = Math.max(0f, px);
+        if (Math.abs(bottomInset - v) > 0.5f) {
+            bottomInset = v;
+            invalidate();
+        }
     }
 
     private void syncRunning() {
@@ -176,9 +186,10 @@ public class RadioVisualizerView extends View {
             canvas.drawRoundRect(r, iw / 2f, iw / 2f, barPaint);
         }
 
-        // 底部对称频谱柱
-        float barBottom = h * 0.875f;
+        // 底部对称频谱柱（避开底部节目信息条）
+        float barBottom = Math.min(h * 0.875f, h - Math.max(0f, bottomInset) - dp(8f));
         float barTop = h * 0.655f;
+        if (barBottom < barTop + dp(24f)) barBottom = Math.min(h - dp(4f), barTop + dp(24f));
         float maxBarH = Math.max(dp(24f), barBottom - barTop);
         float totalW = Math.min(w * 0.80f, dp(560f));
         float slot = totalW / BAR_COUNT;

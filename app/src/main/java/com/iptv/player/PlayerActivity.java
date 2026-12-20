@@ -203,6 +203,11 @@ public class PlayerActivity extends AppCompatActivity {
 
         topBar = findViewById(R.id.playerTopBar);
         bottomBar = findViewById(R.id.playerBottomBar);
+        if (isRadio && bottomBar != null) {
+            bottomBar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                if ((b - t) != (ob - ot)) updateRadioBottomInset();
+            });
+        }
         sourceLabel = findViewById(R.id.playerSource);
         sourceBtn = findViewById(R.id.sourceBtn);
         updateSourceUi();
@@ -350,17 +355,41 @@ public class PlayerActivity extends AppCompatActivity {
         if (fv != null) fv.setVisibility(View.INVISIBLE);
         View full = findViewById(R.id.fullscreenBtn);
         if (full != null) full.setVisibility(View.GONE);
-        final View block = findViewById(R.id.radioText);
-        if (block != null) {
-            radioPanel.post(() -> {
-                int ph = radioPanel.getHeight();
-                if (ph <= 0) return;
-                boolean land = radioPanel.getWidth() > ph * 1.15f;
-                float y = ph * (land ? 0.56f : 0.55f) - block.getHeight() / 2f;
-                block.setTranslationY(Math.max(0f, y));
-            });
-        }
+        radioPanel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (!isRadio) return;
+            if ((r - l) != (or - ol) || (b - t) != (ob - ot)) {
+                positionRadioTextNow();
+                updateRadioBottomInset();
+            }
+        });
+        positionRadioText();
         updateRadioStateUi();
+    }
+
+    /** 按当前已完成的布局尺寸摆放台名/状态块。 */
+    private void positionRadioTextNow() {
+        if (radioPanel == null) return;
+        View block = findViewById(R.id.radioText);
+        if (block == null) return;
+        int ph = radioPanel.getHeight();
+        if (ph <= 0) return;
+        boolean land = radioPanel.getWidth() > ph * 1.15f;
+        float y = ph * (land ? 0.56f : 0.55f) - block.getHeight() / 2f;
+        block.setTranslationY(Math.max(0f, y));
+    }
+
+    private void positionRadioText() {
+        if (radioPanel == null) return;
+        radioPanel.post(this::positionRadioTextNow);
+    }
+
+    private void updateRadioBottomInset() {
+        if (!isRadio || radioVisualizer == null || bottomBar == null) return;
+        bottomBar.post(() -> {
+            if (radioVisualizer == null) return;
+            int inset = bottomBar.getVisibility() == View.VISIBLE ? bottomBar.getHeight() : 0;
+            radioVisualizer.setBottomInset(inset);
+        });
     }
 
     /** 广播断线/出错/卡缓冲时安排重连：1/2/4/8 秒退避，成功后次数清零。 */
@@ -490,6 +519,7 @@ public class PlayerActivity extends AppCompatActivity {
         } else {
             bottomBar.setVisibility(View.GONE);
         }
+        if (isRadio) updateRadioBottomInset();
     }
 
     @Override
@@ -553,6 +583,10 @@ public class PlayerActivity extends AppCompatActivity {
         super.onConfigurationChanged(newConfig);
         isFullscreen = newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         ((TextView) findViewById(R.id.fullscreenBtn)).setText(isFullscreen ? "退出全屏" : "全屏");
+        if (isRadio) {
+            positionRadioText();
+            updateRadioBottomInset();
+        }
     }
 
     @Override

@@ -18,7 +18,7 @@
 - **广播电台**：识别 M3U 里的 `radio="true"`；广播频道使用专用播放页（声波/频谱可视化、台名与状态），自动判定 HLS 或连续音频流，断线或卡缓冲自动重连
 - **搜索过滤**：按频道名 / 分组名实时筛选；搜索时跨分组，结果显示所属分组
 - **播放器**：基于 Media3 (ExoPlayer)，支持 HLS；失败自动重试、可切线路；每个源按清单里的 UA / Referer 发请求
-- **横竖屏自适应**：手机竖屏两列、平板/电视三列，播放器可全屏；退出全屏恢复进入前的方向
+- **横竖屏自适应**：手机竖屏两列、平板/电视三列，播放器可全屏；广播页横竖屏切换会重新排版，退出全屏恢复进入前的方向
 - **遥控器友好**：焦点高亮、方向键操作
 - **坏源过滤**：自动跳过明显的无效条目，避免列表被垃圾源污染
 - **本地缓存**：启动先显示缓存，后台用 ETag/Last-Modified 条件刷新，5 分钟内不重复拉取；刷新成功才原子覆盖缓存
@@ -89,7 +89,7 @@ echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 # 产物（未签名）：app/build/outputs/apk/release/FatCat-IPTV-<版本>.apk
 ```
 
-- Java 17 / AGP 8.5.2 / Gradle 8.7（wrapper 已带）
+- Java 17 / AGP 8.10.0 / Gradle 8.11.1（wrapper 已带）
 - minSdk 23（Android 6.0），targetSdk 35，compileSdk 36
 
 ### 签名
@@ -107,7 +107,7 @@ apksigner verify --print-certs FatCat-IPTV-<版本>.apk
 
 ### CI
 
-`.github/workflows/build.yml` 在每次 push / PR 时构建 debug 与 release 两个包，并打印体积；纯文档提交会自动跳过。
+`.github/workflows/build.yml` 在每次 push / PR 时运行 `testDebugUnitTest` 单测，构建 debug 与 release 两个包，打印体积并按实际签名类型改名；纯文档提交会自动跳过。
 
 ## 使用
 
@@ -122,14 +122,17 @@ apksigner verify --print-certs FatCat-IPTV-<版本>.apk
 
 ```
 app/src/main/java/com/iptv/player/
-├── MainActivity.java     频道列表 + 分组 + 搜索
-├── PlayerActivity.java   播放器（Media3）
+├── MainActivity.java     频道列表 + 分组 + 跨分组搜索
+├── PlayerActivity.java   播放器（Media3，视频/广播双模式）
 ├── EpgActivity.java      节目单
 ├── SettingsActivity.java 订阅地址设置
 ├── AboutActivity.java    关于页
-├── M3uParser.java        M3U 解析 + 坏源过滤
-├── EpgParser.java        XMLTV 解析
-├── Loader.java           网络抓取 + 本地缓存
+├── M3uParser.java        M3U 解析 + 广播标记 + 坏源过滤
+├── EpgParser.java        XMLTV 解析 + 时区换算
+├── Loader.java           网络抓取 + 条件刷新 + 本地缓存
+├── ContentCodec.java     gzip 解压 + 编码识别
+├── Source.java           播放源与其请求头
+├── RadioVisualizerView.java 广播播放页可视化
 ├── GrokClient.java       Grok API 调用（节目摘要）
 ├── Store.java            偏好设置存储
 └── *Adapter.java         列表适配器
@@ -142,7 +145,7 @@ app/src/main/java/com/iptv/player/
 ## 技术栈
 
 - Java 17 / AndroidX
-- Media3 ExoPlayer 1.11.1（含 HLS）
+- Media3 ExoPlayer 1.11.1（含 HLS、渐进音频）
 - Gson 2.11（解析 Grok API 响应）
 - AppCompat + Material + RecyclerView
 - R8（release 混淆 + 资源压缩）
@@ -161,9 +164,11 @@ app/src/main/java/com/iptv/player/
 
 ## 已验证 / 未验证
 
-**已验证**：18 个 JVM 单测通过（M3U 请求头/合并/坏源、广播标记与台名清理、GBK 与 gzip 解码、EPG 时区/当前节目定位）；`assembleRelease`、R8 混淆与 APK 签名通过；清单核对（`allowBackup=false`、`api.x.ai` 强制 TLS、内部组件不导出）；CI 构建 debug + release 通过。
+**已验证**：18 个 JVM 单测通过（M3U 请求头/合并/坏源、广播标记与台名清理、GBK 与 gzip 解码、EPG 时区/当前节目定位）；`assembleRelease`、R8 混淆与 APK 签名通过；清单核对（`allowBackup=false`、`api.x.ai` 强制 TLS、内部组件不导出）；CI 运行单测并构建 debug + release 通过。
 
 **真机验证**（Xiaomi M332BF / Android 17，2026-12-20，纯净版 1.43）：竖屏正常启动、频道列表 884 个；主界面跨分组搜索 `CCTV` 返回 33 个频道并显示所属分组；节目单显示「正在播出 13:35-13:50 味解乡愁」（与北京时间一致），节目单内搜索 `CNR` 显示带分组的频道；节目单「辽宁广播 → 大连交通广播 → 文艺大连」进入广播页显示「正在播放 · 广播」与声波/频谱可视化；从主界面搜索进入 CNR-1 中国之声也正常起播。
+
+**真机验证**（Xiaomi Pad 25079RPDCC / Android 17，2026-12-20，纯净版 1.52）：横屏主界面（左侧分组 + 三列频道）、节目单和广播页布局正常；广播页竖屏转横屏后台名/状态重新摆到中部，不再压住频谱。
 
 **未验证**：广播断线/卡缓冲自动重连、HLS/连续音频流探测的边界场景、GBK/gzip 订阅与 `#EXTVLCOPT` UA/Referer 源、缓存优先与后台条件刷新的细节未逐项真机回归；Grok 摘要没有用真实 Key 跑过完整请求；1.37 界面视觉未单独复核。
 
@@ -171,6 +176,7 @@ app/src/main/java/com/iptv/player/
 
 | 时间 | 版本 | 变更 |
 |---|---|---|
+| 2026-12-20 | **1.52** | 版本号统一为 1.52（versionCode 26）；修复广播播放页竖屏转横屏后台名/状态位置不重算、与频谱和底部节目信息重叠；横屏有节目条时频谱柱自动避让；README 修正构建工具版本、CI 单测说明、项目结构与真机验证状态 |
 | 2026-12-20 | **1.43** | 新增广播电台支持：解析 `radio="true"`、清理台名中的私用区字符、广播源改写为代理地址、探测 HLS/连续音频流、断线或卡缓冲自动重连；广播专用播放页（声波/频谱可视化）；修复从节目单打开广播频道未传 `radio` 标记；构建工具升级 AGP 8.10.0 / Gradle 8.11.1 |
 | 2026-12-17 | **1.40** | **修复 1.39 竖屏必崩**：`layout-port/item_channel.xml` 漏加 `channelGroup`，`ChannelAdapter` 绑定数据时 `TextView.setText` 空指针（横屏电视不受影响）。已补齐竖屏布局，并在 `ChannelAdapter` 给三个绑定控件加判空防护 |
 | 2026-12-17 | **1.39** | 订阅/EPG 启动先显示缓存、后台 ETag/Last-Modified 条件刷新（5 分钟节流、原子写）；跨分组搜索并显示分组；M3U 支持 GBK/GB18030、gzip 与 `#EXTVLCOPT` User-Agent/Referer；XMLTV 时区换算与跨午夜；播放页节目条定时刷新、换源重试改进 |

@@ -18,7 +18,7 @@ A lightweight Android IPTV player for **M3U playlists** and **XMLTV EPG**, built
 - **Radio stations** — honours `radio="true"` in the M3U; radio channels get a dedicated player with a sound-wave/spectrum visual, automatic detection of HLS vs progressive audio, and automatic reconnect after errors or stalled buffering
 - **Search** — filter by channel or group name across all groups; results show their group
 - **Player** — Media3 ExoPlayer with HLS, automatic retry on failure; each source sends the User-Agent / Referer declared in the playlist
-- **Responsive layout** — two columns on phones, three on tablets and TV; player goes fullscreen
+- **Responsive layout** — two columns on phones, three on tablets and TV; the radio page re-flows when the orientation changes; player goes fullscreen
 - **Remote-friendly** — focus highlight and D-pad navigation throughout
 - **Dead-source filtering** — skips obviously invalid entries so the list stays usable
 - **Local cache** — cached content shows first; background conditional refresh (ETag/Last-Modified), throttled to once per 5 minutes, with atomic writes
@@ -89,7 +89,7 @@ echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 # Output (unsigned): app/build/outputs/apk/release/FatCat-IPTV-<version>.apk
 ```
 
-- Java 17 / AGP 8.5.2 / Gradle 8.7 (wrapper included)
+- Java 17 / AGP 8.10.0 / Gradle 8.11.1 (wrapper included)
 - minSdk 23 (Android 6.0), targetSdk 35, compileSdk 36
 
 ### Signing
@@ -107,7 +107,7 @@ apksigner verify --print-certs FatCat-IPTV-<version>.apk
 
 ### CI
 
-`.github/workflows/build.yml` builds both the debug and release variants on every push / PR and prints their sizes; docs-only commits are skipped.
+`.github/workflows/build.yml` runs `testDebugUnitTest`, builds both debug and release variants on every push / PR, prints their sizes and renames release artifacts by their actual signature type; docs-only commits are skipped.
 
 ## Usage
 
@@ -122,14 +122,17 @@ Playlist and EPG URLs are stored only in local `SharedPreferences`; they are nev
 
 ```
 app/src/main/java/com/iptv/player/
-├── MainActivity.java     channel list, groups, search
-├── PlayerActivity.java   player (Media3)
+├── MainActivity.java     channel list, groups, cross-group search
+├── PlayerActivity.java   player (Media3, video and radio modes)
 ├── EpgActivity.java      programme guide
 ├── SettingsActivity.java playlist and key settings
 ├── AboutActivity.java    about screen
-├── M3uParser.java        M3U parsing + dead-source filtering
-├── EpgParser.java        XMLTV parsing
-├── Loader.java           network fetch + local cache
+├── M3uParser.java        M3U parsing + radio flag + dead-source filtering
+├── EpgParser.java        XMLTV parsing + time-zone conversion
+├── Loader.java           network fetch + conditional refresh + local cache
+├── ContentCodec.java     gzip decompression + charset detection
+├── Source.java           playlist source and its request headers
+├── RadioVisualizerView.java radio-page visualiser
 ├── GrokClient.java       Grok API calls (programme summaries)
 ├── Store.java            preferences storage
 └── *Adapter.java         list adapters
@@ -142,7 +145,7 @@ A review against Apple's eight HIG principles is written up in [docs/design.md](
 ## Tech stack
 
 - Java 17 / AndroidX
-- Media3 ExoPlayer 1.11.1 (including HLS)
+- Media3 ExoPlayer 1.11.1 (including HLS and progressive audio)
 - Gson 2.11 (parsing Grok API responses)
 - AppCompat + Material + RecyclerView
 - R8 (release minification + resource shrinking)
@@ -161,9 +164,11 @@ A review against Apple's eight HIG principles is written up in [docs/design.md](
 
 ## Verified / not verified
 
-**Verified:** 18 JVM unit tests pass (M3U headers/merge/dead sources, radio flag and name cleanup, GBK and gzip decoding, EPG time zones/current programme); `assembleRelease`, R8 and APK signature checks pass; the manifest was checked (`allowBackup=false`, `api.x.ai` pinned to TLS, internal components not exported); CI builds debug and release.
+**Verified:** 18 JVM unit tests pass (M3U headers/merge/dead sources, radio flag and name cleanup, GBK and gzip decoding, EPG time zones/current programme); `assembleRelease`, R8 and APK signature checks pass; the manifest was checked (`allowBackup=false`, `api.x.ai` pinned to TLS, internal components not exported); CI runs unit tests and builds debug and release.
 
 **Verified on device** (Xiaomi M332BF / Android 17, 2026-12-20, clean build 1.43): portrait launch and the 884-channel list work; cross-group search for `CCTV` returned 33 channels with their group labels; the EPG highlighted “正在播出 13:35-13:50 味解乡愁” (matching Beijing time), and EPG search for `CNR` listed channels with group labels; EPG → 辽宁广播 → 大连交通广播 → 文艺大连 opened the radio player showing “正在播放 · 广播” with the sound-wave/spectrum visual; CNR-1 中国之声 opened from main-list search and played.
+
+**Verified on device** (Xiaomi Pad 25079RPDCC / Android 17, 2026-12-20, clean build 1.52): landscape main screen (group column + three-column grid), EPG and radio page layouts work; after rotating the radio page from portrait to landscape the title/status block returns to the middle instead of overlapping the spectrum.
 
 **Not verified:** radio automatic reconnect after errors/stalled buffering, edge cases of HLS/progressive detection, GBK/gzip playlists and `#EXTVLCOPT` UA/Referer sources, and cache-first/background refresh details have not been individually re-tested on device; the Grok summary has not been run with a real key; the 1.37 visual review has not been repeated.
 
@@ -171,6 +176,7 @@ A review against Apple's eight HIG principles is written up in [docs/design.md](
 
 | When | Version | What changed |
 |---|---|---|
+| 2026-12-20 | **1.52** | Version number aligned to 1.52 (versionCode 26); fixed the radio-page title/status block not repositioning after orientation changes and overlapping the spectrum/bottom programme bar; spectrum bars now leave room for the bottom programme bar in landscape; README corrected for build tools, CI unit tests, project layout and on-device verification status |
 | 2026-12-20 | **1.43** | Radio support: parse `radio="true"`, strip private-use glyphs from names, rewrite radio sources to the proxy path, detect HLS vs progressive audio, reconnect on end/error/stalled buffering; dedicated radio player with sound-wave/spectrum visualisation; fixed the radio flag not being passed from the EPG screen; build tools upgraded to AGP 8.10.0 / Gradle 8.11.1 |
 | 2026-12-17 | **1.40** | **Fix 1.39 crash on portrait phones/tablets**: `layout-port/item_channel.xml` was missing `channelGroup`, so `ChannelAdapter` NPE'd on `TextView.setText` (landscape TVs were unaffected). Ported layout added the view; `ChannelAdapter` now null-checks the three bound views |
 | 2026-12-17 | **1.39** | Cache-first playlists/EPG with background ETag/Last-Modified refresh (5-minute throttle, atomic writes); cross-group search showing the group; M3U GBK/GB18030, gzip and `#EXTVLCOPT` User-Agent/Referer; XMLTV time zones and midnight-crossing programmes; periodic player programme bar and improved source fallback |
