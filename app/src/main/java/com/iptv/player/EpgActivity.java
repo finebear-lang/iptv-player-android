@@ -99,6 +99,7 @@ public class EpgActivity extends AppCompatActivity {
             i.putExtra("url", ch.url);
             i.putExtra("sources", new java.util.ArrayList<>(ch.sources));
             i.putExtra("id", ch.id);
+            i.putExtra("radio", ch.radio);
             startActivity(i);
         }, this::askSummary);
         progList.setAdapter(programAdapter);

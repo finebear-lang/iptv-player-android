@@ -15,6 +15,7 @@ A lightweight Android IPTV player for **M3U playlists** and **XMLTV EPG**, built
 
 - **M3U subscriptions** — standard M3U / M3U8 playlists, grouped by `group-title`; handles GBK/GB18030 and gzip, and honours `#EXTVLCOPT` User-Agent / Referer
 - **XMLTV EPG** — programme guide converted from +0800/UTC to local time, linked to the channel list, switchable by date
+- **Radio stations** — honours `radio="true"` in the M3U; radio channels get a dedicated player with a sound-wave/spectrum visual, automatic detection of HLS vs progressive audio, and automatic reconnect after errors or stalled buffering
 - **Search** — filter by channel or group name across all groups; results show their group
 - **Player** — Media3 ExoPlayer with HLS, automatic retry on failure; each source sends the User-Agent / Referer declared in the playlist
 - **Responsive layout** — two columns on phones, three on tablets and TV; player goes fullscreen
@@ -160,14 +161,15 @@ A review against Apple's eight HIG principles is written up in [docs/design.md](
 
 ## Verified / not verified
 
-**Verified:** 16 JVM unit tests pass (M3U headers/merge/dead sources, GBK and gzip decoding, EPG time zones/current programme); `assembleRelease`, R8 and APK signature checks pass; the manifest was checked (`allowBackup=false`, `api.x.ai` pinned to TLS, internal components not exported); CI builds debug and release.
+**Verified:** 18 JVM unit tests pass (M3U headers/merge/dead sources, radio flag and name cleanup, GBK and gzip decoding, EPG time zones/current programme); `assembleRelease`, R8 and APK signature checks pass; the manifest was checked (`allowBackup=false`, `api.x.ai` pinned to TLS, internal components not exported); CI builds debug and release.
 
-**Not verified:** playback on a real device (the build machine has none); the 1.39 cache-first/global search/GBK and gzip playlists/EPG time zones/UA-Referer sources still need an on-device pass; the Grok summary has only been reviewed in code — no full request with a real key. Before publishing broadly, install it on a device, play one HLS source, and try one long-press with a key.
+**Not verified:** playback on a real device (the build machine has none); the 1.43 radio playback/visualisation/reconnect and proxied sources, plus the 1.39 cache-first/global search/GBK and gzip playlists/EPG time zones/UA-Referer sources still need an on-device pass; the Grok summary has only been reviewed in code — no full request with a real key. Before publishing broadly, install it on a device, play one HLS source, and try one long-press with a key.
 
 ## Changelog
 
 | When | Version | What changed |
 |---|---|---|
+| 2026-12-20 | **1.43** | Radio support: parse `radio="true"`, strip private-use glyphs from names, rewrite radio sources to the proxy path, detect HLS vs progressive audio, reconnect on end/error/stalled buffering; dedicated radio player with sound-wave/spectrum visualisation; fixed the radio flag not being passed from the EPG screen; build tools upgraded to AGP 8.10.0 / Gradle 8.11.1 |
 | 2026-12-17 | **1.40** | **Fix 1.39 crash on portrait phones/tablets**: `layout-port/item_channel.xml` was missing `channelGroup`, so `ChannelAdapter` NPE'd on `TextView.setText` (landscape TVs were unaffected). Ported layout added the view; `ChannelAdapter` now null-checks the three bound views |
 | 2026-12-17 | **1.39** | Cache-first playlists/EPG with background ETag/Last-Modified refresh (5-minute throttle, atomic writes); cross-group search showing the group; M3U GBK/GB18030, gzip and `#EXTVLCOPT` User-Agent/Referer; XMLTV time zones and midnight-crossing programmes; periodic player programme bar and improved source fallback |
 | 2026-12-12 | **1.38** | EPG now scrolls to and highlights the currently airing programme (start-inclusive, end-exclusive; falls back to the next one); extracted `EpgParser.indexOfNow` with 7 unit tests |
