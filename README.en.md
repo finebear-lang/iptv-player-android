@@ -187,12 +187,18 @@ A review against Apple's eight HIG principles was done around 1.37; see [docs/de
 
 **Verified (1.53, versionCode 27):** 31 JVM unit tests pass (M3U headers/merge/dead sources and quoted attributes, radio flag and name cleanup, GBK/UTF-8 decoding and size limit, EPG time zones/current programme/display-name fallback, cache names without the playlist URL, Grok endpoint check); `assembleRelease`, R8 and APK signature checks pass; manifest checks (`allowBackup=false`, `api.x.ai` pinned to TLS, app-owned screens not exported, permissions unchanged from the previous release); CI run `51598295743` succeeded; the release asset was downloaded again from the Release page and its size, SHA256, signature certificate and version match.
 
+**Verified on device (1.53, 2026-12-24):** private build `com.facai.tv` (same code as the clean build, only the playlist URL is built in) was installed in place on a Xiaomi M332BF / Android 17 phone and a Xiaomi Pad 25079RPDCC / Android 17 tablet.
+
+- Phone: launches in 153 ms with 1150 channels; searching `CCTV` returns 35 channels with group labels; the CCTV5体育 EPG lists 54 programmes and highlights “正在播出 21:30-22:35 体育世界”, scrolled into place; the player recovered from a source-1 error by switching to source 2/2 without a crash (retry/switch callbacks safe); CNR-1 中国之声 shows the radio page with “正在播放 · 广播” and the spectrum; saving a Grok key in Settings survives a re-open (encrypted round-trip) and clearing it restores the empty state.
+- Tablet: landscape main screen with 1149 channels; searching `CCTV` gives 35 with group labels; the EPG highlights the same “正在播出 21:30-22:35 体育世界”; CCTV5体育 plays on source 2/2 with working controls (换源 2/2, 退出全屏, next programme 22:35); the CNR-1 radio page has no overlap in landscape.
+- Clean build 1.53 was installed in place on both devices (same code, no built-in URL; not launched separately).
+
 **Verified on device (historical versions):**
 
 - Xiaomi M332BF / Android 17, 2026-12-20, 1.43: portrait launch and the 884-channel list work; cross-group search for `CCTV` returned 33 channels with their group labels; the EPG highlighted “正在播出 13:35-13:50 味解乡愁”; EPG search for `CNR` worked; EPG → 辽宁广播 → 大连交通广播 → 文艺大连 opened the radio player showing “正在播放 · 广播” with the sound-wave/spectrum visual; CNR-1 中国之声 opened from main-list search and played.
 - Xiaomi Pad 25079RPDCC / Android 17, 2026-12-20, 1.52: landscape main screen (group column + three-column grid), EPG and radio page layouts work; after rotating the radio page from portrait to landscape the title/status block returns to the middle instead of overlapping the spectrum.
 
-**Not verified:** the 1.53 changes (audio focus, hidden bars, fullscreen exit orientation, live EPG refresh and display-name matching, Grok key encryption/migration, cache/retry callback lifecycles, empty-address state) have not had device regression; radio reconnect/stalled-buffering behaviour, HLS/progressive detection edge cases, GBK/gzip playlists and `#EXTVLCOPT` UA/Referer sources, and cache-first/background refresh details have not been individually re-tested on device; the Grok summary has not been run with a real key.
+**Not verified:** among the 1.53 changes, legacy plaintext Grok-key migration (the test devices had no stored key), audio focus (calls/other apps), hidden bars not clickable, fullscreen exit orientation, the 30-second live EPG refresh and the empty-address state still lack device regression; radio reconnect/stalled-buffering behaviour, HLS/progressive detection edge cases, GBK/gzip playlists and `#EXTVLCOPT` UA/Referer sources, and cache-first/background refresh details have not been individually re-tested on device; the Grok summary has not been run with a real key.
 
 ## Changelog
 
