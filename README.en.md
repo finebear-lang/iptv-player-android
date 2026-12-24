@@ -13,19 +13,20 @@ A lightweight Android IPTV player for **M3U playlists** and **XMLTV EPG**, built
 
 ## Features
 
-- **M3U subscriptions** — standard M3U / M3U8 playlists, grouped by `group-title`; handles GBK/GB18030 and gzip, and honours `#EXTVLCOPT` User-Agent / Referer
-- **XMLTV EPG** — programme guide converted from +0800/UTC to local time, linked to the channel list, switchable by date
-- **Radio stations** — honours `radio="true"` in the M3U; radio channels get a dedicated player with a sound-wave/spectrum visual, automatic detection of HLS vs progressive audio, and automatic reconnect after errors or stalled buffering
+- **M3U subscriptions** — standard M3U / M3U8 playlists, grouped by `group-title`; handles GBK/GB18030 and gzip, and honours `#EXTVLCOPT` User-Agent / Referer; attributes may use double quotes, single quotes or no quotes, and commas inside quotes do not break the channel name
+- **XMLTV EPG** — programme guide converted from +0800/UTC to local time; falls back to `<channel><display-name>` when `tvg-id` is missing or inconsistent; linked channel list, EPG and player, switchable by date
+- **Radio stations** — honours `radio="true"` in the M3U; radio channels get a dedicated player with a sound-wave/spectrum visual, automatic detection of HLS vs progressive audio, automatic reconnect after errors or stalled buffering, and source failover after repeated failures
 - **Search** — filter by channel or group name across all groups; results show their group
-- **Player** — Media3 ExoPlayer with HLS, automatic retry on failure; each source sends the User-Agent / Referer declared in the playlist
-- **Responsive layout** — two columns on phones, three on tablets and TV; the radio page re-flows when the orientation changes; player goes fullscreen
-- **Remote-friendly** — focus highlight and D-pad navigation throughout
-- **Dead-source filtering** — skips obviously invalid entries so the list stays usable
-- **Local cache** — cached content shows first; background conditional refresh (ETag/Last-Modified), throttled to once per 5 minutes, with atomic writes; caches are keyed by playlist URL and download/parse run off the main thread
-- **Multi-source channels** — entries sharing a `tvg-id` merge into one channel holding all its URLs, each with its own request headers; the player shows a source switcher and falls back automatically after two failed retries
+- **Player** — Media3 ExoPlayer with HLS, automatic retry on failure; each source sends the User-Agent / Referer declared in the playlist; handles audio focus (pauses for calls/other players) and pauses on headphone unplug
+- **Responsive layout** — two columns on phones, three on tablets and TV; fullscreen respects the device (phones return to portrait; tablets/TV started in landscape return to the system orientation); the radio page re-flows when the orientation changes
+- **Remote-friendly** — focus highlight and D-pad navigation throughout; hidden top/bottom bars are not clickable or focusable
+- **Dead-source filtering** — skips only the known Migu numeric-ID dead sources (judged by Migu host, `/proxy/` path or channel name), without dropping ordinary numeric paths
+- **Local cache** — cached content shows first; background conditional refresh (ETag/Last-Modified), throttled to once per 5 minutes, with atomic writes; caches are keyed by playlist URL and download/parse run off the main thread; changing the URL or clearing EPG invalidates old requests and in-memory data
+- **Multi-source channels** — entries sharing a `tvg-id` merge into one channel holding all its URLs, each with its own request headers; the player shows a source switcher and falls back automatically after failures for both video and radio
 - **Programme info bar** — the player shows the current and next programme from the EPG, refreshed every 30 seconds, including programmes crossing midnight
-- **AI programme summaries** (optional) — long-press a programme for a one-line summary from Grok
-- **Privacy tightened by default** — system backup off, Grok key encrypted with Android Keystore, the API domain pinned to TLS and re-checked before every request, internal screens not exported
+- **Live “on now” refresh** — the main list and EPG recalculate the current programme every 30 seconds and update across programme boundaries
+- **AI programme summaries** (optional) — long-press a programme for a one-line summary from Grok; results are written to cache before display, and closing the “generating” dialog suppresses the result popup
+- **Privacy tightened by default** — system backup off, Grok key encrypted with Android Keystore, the API domain pinned to TLS and re-checked before every request, and the app's own screens not exported (see below)
 - **Small package** — R8 and resource shrinking since 1.35, release APK about 2.8 MB
 
 ## Screenshots
@@ -46,11 +47,31 @@ The floor comes from the player engine, not the UI: Media3 / ExoPlayer 1.11 itse
 - Android 4.4 and below do not enable TLS 1.2 by default, so HTTPS playlists fail the handshake
 - Old chipsets drop frames decoding 1080p HLS
 
-If you are stuck on a 4.x TV, an Android 9+ box (a few dozen dollars, with HEVC hardware decoding) is far cheaper than porting this app backwards.
+If you are stuck on a 4.x TV, an Android 9+ box (with HEVC hardware decoding) is far cheaper than porting this app backwards.
+
+## Usage
+
+1. Launch the app — on first run, when no playlist URL has been saved yet, it opens Settings automatically
+2. Enter your M3U playlist URL (e.g. `https://example.com/playlist.m3u`)
+3. Optional: enter an EPG URL (XMLTV format, e.g. `https://example.com/epg.xml`)
+4. Save, go back, and the list loads; clearing the playlist URL later makes the main screen prompt you to open Settings
+
+Playlist and EPG URLs are stored in local `SharedPreferences`; the Grok key is stored separately, encrypted with Android Keystore; neither is uploaded anywhere.
+
+## Permissions
+
+The app declares the permissions below (no storage, location, phone, camera or microphone permissions):
+
+| Permission | Purpose |
+|---|---|
+| `INTERNET` | Fetch playlists/EPG, play audio/video, call the Grok API |
+| `WAKE_LOCK` | Keep the device awake during playback |
+| `ACCESS_NETWORK_STATE` | Network state checks by AndroidX / Media3 libraries (merged from dependencies) |
+| `com.iptv.player.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | Signature-level permission generated by AndroidX to protect non-exported dynamic receivers inside the app |
 
 ## AI programme summaries (Grok API)
 
-EPG descriptions are usually either a wall of marketing copy or empty. Long-press any programme and the app sends its title and description to Grok, which returns a summary under 40 characters. Results are cached per programme, so each one is billed once.
+EPG descriptions are usually either a wall of marketing copy or empty. Long-press any programme and the app sends its title and description to Grok, which returns a summary under 40 characters. Results are cached per programme, so each one is billed once; the summary cache keeps at most 200 entries.
 
 Requests run **serially on a single worker thread**; long-pressing the same programme twice reports "generating" instead of sending a second request, so nothing is billed twice.
 
@@ -62,17 +83,17 @@ Setup:
 2. In the app: Settings → `Grok API Key` → save
 3. Long-press a programme in the EPG list
 
-Implementation notes: uses xAI's **Responses API** (`https://api.x.ai/v1/responses`) with `grok-4.20-non-reasoning`. That model is deliberately non-reasoning — a one-line summary should not wait on chain-of-thought — and costs $1.25/M input tokens, $2.50/M output. The key is encrypted with an AES/GCM key from the Android Keystore and stored locally; before every request `GrokClient` also checks that the endpoint is `https://api.x.ai/...`. Requests go only to `api.x.ai` with no relay in between. Leave the field blank and the feature is inert; everything else keeps working.
+Implementation notes: uses xAI's **Responses API** (`https://api.x.ai/v1/responses`) with the non-reasoning `grok-4.20-non-reasoning` model currently configured in the code (a one-line summary should not wait on chain-of-thought; model names and pricing are subject to xAI's official docs, adjust in `GrokClient.java` if needed). The key is encrypted with an AES/GCM key from the Android Keystore and stored locally; before every request `GrokClient` also checks that the endpoint is `https://api.x.ai/...`. Requests go only to `api.x.ai` with no relay in between. Leave the field blank and the feature is inert; everything else keeps working.
 
 ## Privacy and security
 
-| | |
-|---|---|
-| System backup | `android:allowBackup="false"` — without it the API key, playlist URLs and EPG cache ride along into Google Drive auto-backup or `adb backup` |
-| Transport | Playlists may be plain http, so cleartext stays allowed; `api.x.ai` — the only host that ever sees the key — is pinned to TLS via `network_security_config`, and `GrokClient` re-checks that the endpoint is `https://api.x.ai` before each request |
-| Key | Encrypted with an AES/GCM key from the Android Keystore and stored locally; supplied by the user; never bundled, never relayed, never uploaded. An old plaintext key in `SharedPreferences` is migrated and removed on first read |
-| Server retention | Requests set `"store": false` |
-| Exported components | Everything except the launcher is `exported="false"`; other apps cannot open the EPG, player or settings directly |
+| Item | What it does | Why |
+|---|---|---|
+| System backup | `android:allowBackup="false"` | Without it the API key, playlist URLs and EPG cache would ride along into Google Drive auto-backup or `adb backup` |
+| Transport | Playlists may be plain http, so cleartext stays allowed; `api.x.ai` — the only host that ever sees the key — is pinned to TLS via `network_security_config`, and `GrokClient` re-checks that the endpoint is `https://api.x.ai` before each request | IPTV sources are often plain http; Android's network security config only applies when the host matches, so the code validates host and scheme again to avoid sending the key to a cleartext or foreign endpoint |
+| Key | Encrypted with an AES/GCM key from the Android Keystore and stored locally; supplied by the user | Never bundled, never relayed, never uploaded; an old plaintext key in `SharedPreferences` is migrated and removed on first read |
+| Server retention | Requests set `"store": false` | Keeps summary content out of server-side storage |
+| Exported components | The app's own EPG, player, settings and about screens are `exported="false"`; only `MainActivity` is exported | Other apps cannot open those screens. `ProfileInstallReceiver` in the manifest is the exported receiver supplied by the AndroidX ProfileInstaller library, not an app screen |
 
 ## Build
 
@@ -85,6 +106,7 @@ cd iptv-player-android
 # Point Gradle at your SDK
 echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 
+./gradlew testDebugUnitTest
 ./gradlew assembleRelease
 # Output (unsigned): app/build/outputs/apk/release/FatCat-IPTV-<version>.apk
 ```
@@ -94,7 +116,7 @@ echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 
 ### Signing
 
-The repository ships **no signing key**, so `assembleRelease` produces an unsigned APK. Sign it with your own certificate before publishing:
+The repository ships **no signing key**, so without local signing properties `assembleRelease` produces an unsigned APK. Sign it with your own certificate before publishing:
 
 ```bash
 zipalign -p -f 4 app/build/outputs/apk/release/FatCat-IPTV-<version>.apk aligned.apk
@@ -107,40 +129,38 @@ apksigner verify --print-certs FatCat-IPTV-<version>.apk
 
 ### CI
 
-`.github/workflows/build.yml` runs `testDebugUnitTest`, builds both debug and release variants on every push / PR, prints their sizes and renames release artifacts by their actual signature type; docs-only commits are skipped.
-
-## Usage
-
-1. Launch the app — it opens Settings automatically on first run
-2. Enter your M3U playlist URL (e.g. `https://example.com/playlist.m3u`)
-3. Optional: enter an EPG URL (XMLTV format, e.g. `https://example.com/epg.xml`)
-4. Save, go back, and the list loads
-
-Playlist and EPG URLs are stored only in local `SharedPreferences`; they are never uploaded anywhere.
+`.github/workflows/build.yml` runs `testDebugUnitTest`, builds both debug and release variants on every code push / PR, prints their sizes and renames release artifacts by their actual signature type; docs-only commits are skipped.
 
 ## Project layout
 
 ```
 app/src/main/java/com/iptv/player/
-├── MainActivity.java     channel list, groups, cross-group search
+├── MainActivity.java     channel list, groups, cross-group search, live “on now”
 ├── PlayerActivity.java   player (Media3, video and radio modes)
-├── EpgActivity.java      programme guide
-├── SettingsActivity.java playlist and key settings
-├── AboutActivity.java    about screen
-├── M3uParser.java        M3U parsing + radio flag + dead-source filtering
-├── EpgParser.java        XMLTV parsing + time-zone conversion
+├── EpgActivity.java      EPG, channel/day index, AI summary entry
+├── SettingsActivity.java playlist and Grok key settings
+├── AboutActivity.java    about screen (version + build date)
+├── ContentRepository.java shared playlist/EPG repository (background parse, per-URL cache, throttle)
 ├── Loader.java           network fetch + conditional refresh + local cache
-├── ContentCodec.java     gzip decompression + charset detection
+├── ContentCodec.java     gzip decompression + charset detection + size limit
+├── M3uParser.java        M3U parsing + radio flag + dead-source filtering
+├── EpgParser.java        XMLTV parsing + time-zone conversion + display-name
+├── EpgGuide.java         EPG index and channel-name fallback matching
+├── Channel.java          channel and its multiple sources
 ├── Source.java           playlist source and its request headers
-├── RadioVisualizerView.java radio-page visualiser
+├── Program.java          programme entry
+├── SecretStore.java      Android Keystore AES/GCM encrypted storage
 ├── GrokClient.java       Grok API calls (programme summaries)
-├── Store.java            preferences storage
+├── RadioVisualizerView.java radio-page visualiser
+├── Store.java            preferences and summary cache
 └── *Adapter.java         list adapters
+
+app/src/test/java/com/iptv/player/   31 JVM unit tests
 ```
 
 ## Design notes
 
-A review against Apple's eight HIG principles is written up in [docs/design.md](docs/design.md).
+A review against Apple's eight HIG principles was done around 1.37; see [docs/design.md](docs/design.md).
 
 ## Tech stack
 
@@ -161,22 +181,24 @@ A review against Apple's eight HIG principles is written up in [docs/design.md](
 - The AI summary is a summary: the model can misread, and it can invent. It compresses an existing description; it cannot tell you what the programme will actually contain.
 - Source switching is best effort: the player sends only the User-Agent / Referer declared via `#EXTVLCOPT`; it does not forge headers or bypass regional or other access controls.
 - Playback depends on the device: H.265, 4K and high-bitrate streams can still stutter on low-end boxes.
+- Playlist/EPG fetch sends a common browser User-Agent by default, but a per-subscription Referer cannot be configured in the UI; servers requiring special headers may return 403.
 
 ## Verified / not verified
 
-**Verified:** 31 JVM unit tests pass (M3U headers/merge/dead sources and quoted attributes, radio flag and name cleanup, GBK/UTF-8 decoding and size limit, EPG time zones/current programme/display-name fallback, cache names without the playlist URL, Grok endpoint check); `assembleRelease`, R8 and APK signature checks pass; the manifest was checked (`allowBackup=false`, `api.x.ai` pinned to TLS, internal components not exported); CI runs unit tests and builds debug and release.
+**Verified (1.53, versionCode 27):** 31 JVM unit tests pass (M3U headers/merge/dead sources and quoted attributes, radio flag and name cleanup, GBK/UTF-8 decoding and size limit, EPG time zones/current programme/display-name fallback, cache names without the playlist URL, Grok endpoint check); `assembleRelease`, R8 and APK signature checks pass; manifest checks (`allowBackup=false`, `api.x.ai` pinned to TLS, app-owned screens not exported, permissions unchanged from the previous release); CI run `51598295743` succeeded; the release asset was downloaded again from the Release page and its size, SHA256, signature certificate and version match.
 
-**Verified on device** (Xiaomi M332BF / Android 17, 2026-12-20, clean build 1.43): portrait launch and the 884-channel list work; cross-group search for `CCTV` returned 33 channels with their group labels; the EPG highlighted “正在播出 13:35-13:50 味解乡愁” (matching Beijing time), and EPG search for `CNR` listed channels with group labels; EPG → 辽宁广播 → 大连交通广播 → 文艺大连 opened the radio player showing “正在播放 · 广播” with the sound-wave/spectrum visual; CNR-1 中国之声 opened from main-list search and played.
+**Verified on device (historical versions):**
 
-**Verified on device** (Xiaomi Pad 25079RPDCC / Android 17, 2026-12-20, clean build 1.52): landscape main screen (group column + three-column grid), EPG and radio page layouts work; after rotating the radio page from portrait to landscape the title/status block returns to the middle instead of overlapping the spectrum.
+- Xiaomi M332BF / Android 17, 2026-12-20, 1.43: portrait launch and the 884-channel list work; cross-group search for `CCTV` returned 33 channels with their group labels; the EPG highlighted “正在播出 13:35-13:50 味解乡愁”; EPG search for `CNR` worked; EPG → 辽宁广播 → 大连交通广播 → 文艺大连 opened the radio player showing “正在播放 · 广播” with the sound-wave/spectrum visual; CNR-1 中国之声 opened from main-list search and played.
+- Xiaomi Pad 25079RPDCC / Android 17, 2026-12-20, 1.52: landscape main screen (group column + three-column grid), EPG and radio page layouts work; after rotating the radio page from portrait to landscape the title/status block returns to the middle instead of overlapping the spectrum.
 
-**Not verified:** radio automatic reconnect after errors/stalled buffering, edge cases of HLS/progressive detection, GBK/gzip playlists and `#EXTVLCOPT` UA/Referer sources, and cache-first/background refresh details have not been individually re-tested on device; the Grok summary has not been run with a real key; the 1.37 visual review has not been repeated. **The 1.53 fixes (audio focus, hidden bars not clickable, fullscreen exit orientation, live EPG refresh, Grok key encryption/migration, cache and retry callback lifecycles) still need on-device regression.**
+**Not verified:** the 1.53 changes (audio focus, hidden bars, fullscreen exit orientation, live EPG refresh and display-name matching, Grok key encryption/migration, cache/retry callback lifecycles, empty-address state) have not had device regression; radio reconnect/stalled-buffering behaviour, HLS/progressive detection edge cases, GBK/gzip playlists and `#EXTVLCOPT` UA/Referer sources, and cache-first/background refresh details have not been individually re-tested on device; the Grok summary has not been run with a real key.
 
 ## Changelog
 
 | When | Version | What changed |
 |---|---|---|
-| 2026-12-24 | **1.53** | Comprehensive review fixes: numeric M3U paths no longer over-filtered; quote-aware attribute parsing; settings keep the Grok key and the open-source version can clear its playlist; retry/source-switch callbacks invalidated by lifecycle and sequence; radio sources fail over after repeated errors; shared subscription/EPG repository with background parsing, per-URL caches, persisted 5-minute throttle and clearing EPG state when the URL is removed; EPG display-name fallback and channel/day index; download/decompression size limit; fullscreen exit orientation, audio focus, hidden bars not clickable; live “on now” refresh every 30s on main/EPG screens; Grok summaries cached before UI and no popup after the user closes the dialog, summary cache capped at 200; About release date injected by the build; UTF-8/GBK mislabelling fixed; VIP forces its built-in subscription; Grok key encrypted with Android Keystore AES/GCM and endpoint validated; unit tests added to all three builds, LF unified, tri-version sync check script added |
+| 2026-12-24 | **1.53** | Comprehensive review fixes: numeric M3U paths no longer over-filtered; quote-aware attribute parsing; settings reset keeps the Grok key and the playlist address can be cleared; retry/source-switch callbacks invalidated by lifecycle and sequence; radio sources fail over after repeated errors; shared playlist/EPG repository with background parsing, per-URL caches, persisted 5-minute throttle and clearing EPG state when the URL is removed; EPG display-name fallback and channel/day index; 64MB download/decompression limit; fullscreen exit orientation, audio focus, hidden bars not clickable; live “on now” refresh every 30s on main/EPG screens; Grok summaries cached before UI and no popup after the user closes the dialog, summary cache capped at 200; About release date injected by the build; UTF-8/GBK mislabelling fixed; Grok key encrypted with Android Keystore AES/GCM and endpoint validated; unit tests increased to 31 |
 | 2026-12-20 | **1.52** | Version number aligned to 1.52 (versionCode 26); fixed the radio-page title/status block not repositioning after orientation changes and overlapping the spectrum/bottom programme bar; spectrum bars now leave room for the bottom programme bar in landscape; README corrected for build tools, CI unit tests, project layout and on-device verification status |
 | 2026-12-20 | **1.43** | Radio support: parse `radio="true"`, strip private-use glyphs from names, rewrite radio sources to the proxy path, detect HLS vs progressive audio, reconnect on end/error/stalled buffering; dedicated radio player with sound-wave/spectrum visualisation; fixed the radio flag not being passed from the EPG screen; build tools upgraded to AGP 8.10.0 / Gradle 8.11.1 |
 | 2026-12-17 | **1.40** | **Fix 1.39 crash on portrait phones/tablets**: `layout-port/item_channel.xml` was missing `channelGroup`, so `ChannelAdapter` NPE'd on `TextView.setText` (landscape TVs were unaffected). Ported layout added the view; `ChannelAdapter` now null-checks the three bound views |
@@ -186,7 +208,7 @@ A review against Apple's eight HIG principles is written up in [docs/design.md](
 | 2026-12-10 19:45 | **1.36** | Release signing wired into the build: keystore path and passwords are read from the local `~/.gradle/gradle.properties` and **never ship with the repo**; `*.jks` / `*.keystore` are now git-ignored. Falls back to the debug key when no keystore is present; CI artifacts are renamed by actual signature type (`-UNSIGNED` / `-DEBUG-SIGNED`) so they cannot be mistaken for a release build |
 | 2026-12-10 | **1.35** | Privacy hardening: system backup off, `api.x.ai` pinned to TLS, internal screens no longer exported; R8 + resource shrinking, release APK 9.5 MB → 2.8 MB; Grok requests serialised and de-duplicated; switched to a proper release certificate (older installs must be uninstalled) |
 | 2026-12-06 16:22 | **1.34** | Multi-source channels with source switching; player info bar (current / next programme); larger player text; Media3's built-in controller disabled |
-| 2026-12-05 19:26 | 1.33 | APK now named `FatCat-IPTV-<version>.apk` so it cannot be confused with the private build |
+| 2026-12-05 19:26 | 1.33 | APK now named `FatCat-IPTV-<version>.apk` so manual builds cannot be confused with release artifacts |
 | 2026-12-05 19:14 | 1.33 | System requirement documented in README and About screen; English README added |
 | 2026-12-05 18:33 | 1.32 | Summary model corrected to `grok-4.20-non-reasoning` (the first candidate was never published in the official model list) |
 | 2026-12-05 18:28 | 1.32 | AI programme summaries via the Grok Responses API, cached per programme |
