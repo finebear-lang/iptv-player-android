@@ -2,10 +2,13 @@ package com.iptv.player;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 
 import org.junit.Test;
 
 import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.GZIPOutputStream;
@@ -50,5 +53,24 @@ public class ContentCodecTest {
         withBom[2] = (byte) 0xBF;
         System.arraycopy(body, 0, withBom, 3, body.length);
         assertEquals("频道", ContentCodec.decodeText(withBom, null));
+    }
+
+    @Test public void prefersActualUtf8OverWrongGbkHeader() {
+        String text = "上海卫视 东方卫视 CCTV1";
+        byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
+        assertEquals(text, ContentCodec.decodeText(utf8, "text/plain; charset=GBK"));
+        assertEquals(text, ContentCodec.decodeText(utf8, "application/x-mpegurl; charset=gb2312"));
+    }
+
+    @Test public void decodesGbkEvenIfHeaderSaysUtf8() {
+        String text = "央视一套 新闻综合";
+        byte[] gbk = text.getBytes(Charset.forName("GBK"));
+        assertEquals(text, ContentCodec.decodeText(gbk, "text/plain; charset=UTF-8"));
+    }
+
+    @Test public void readAllEnforcesSizeLimit() {
+        byte[] data = "12345".getBytes(StandardCharsets.UTF_8);
+        assertThrows(IOException.class, () ->
+                ContentCodec.readAll(new ByteArrayInputStream(data), 4));
     }
 }

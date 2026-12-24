@@ -11,8 +11,7 @@ public class M3uParser {
     /**
      * 解析订阅。同一个 tvg-id（没有则用 分组+名称）出现多次时**合并成一个频道**，
      * 多个地址按清单顺序收进 Channel.sources，供播放页切换源；每个源可以带
-     * #EXTVLCOPT 里的 User-Agent / Referer。
-     * 坏源过滤仍然逐条生效。
+     * #EXTVLCOPT 里的 User-Agent / Referer。坏源过滤仍然逐条生效。
      */
     public static List<Channel> parse(String content) {
         List<Channel> list = new ArrayList<>();
@@ -27,13 +26,19 @@ public class M3uParser {
             String line = raw.trim();
             if (line.isEmpty()) continue;
             if (line.startsWith("#EXTINF")) {
-                radio = "true".equalsIgnoreCase(attr(line, "radio"));
-                id = attr(line, "tvg-id");
-                name = attr(line, "tvg-name");
-                logo = attr(line, "tvg-logo");
-                group = attr(line, "group-title");
+                Map<String, String> attrs = parseAttributes(line);
+                radio = "true".equalsIgnoreCase(attrs.get("radio"));
+                id = attrs.get("tvg-id");
+                name = attrs.get("tvg-name");
+                logo = attrs.get("tvg-logo");
+                group = attrs.get("group-title");
+                if (id == null) id = "";
+                if (name == null) name = "";
+                if (logo == null) logo = "";
+                if (group == null) group = "";
                 if (name.isEmpty()) {
-                    int c = line.indexOf(',');
+                    // 属性里的逗号（如 tvg-id="a,b"）不能当频道名分隔符
+                    int c = indexOfUnquotedComma(line);
                     if (c > 0) name = line.substring(c + 1).trim();
                 }
                 name = cleanName(name);
@@ -53,7 +58,7 @@ public class M3uParser {
                 }
             } else if (!line.startsWith("#")) {
                 if (!name.isEmpty() && (line.startsWith("http://") || line.startsWith("https://"))
-                        && !isBadUrl(line)) {
+                        && !isBadUrl(line, name, id, group)) {
                     String g = group.isEmpty() ? "其他" : group;
                     String key = id.isEmpty() ? (g + "|" + name) : id;
                     Channel ch = built.get(key);
@@ -66,7 +71,7 @@ public class M3uParser {
                         list.add(ch);
                     } else {
                         if (radio) ch.radio = true;
-                        if (!ch.hasSource(line)) ch.sources.add(src);
+                        if (!ch.hasSource(line)) ch.addSource(src);
                     }
                 }
                 id = name = group = logo = "";
@@ -110,22 +115,40 @@ public class M3uParser {
         return sb.substring(0, end);
     }
 
-    // 过滤坏源：咪咕数字ID（返回非视频流，播不了）。
-    // 普通订阅是 /纯数字；?relay=2 全代理订阅会改写成 /proxy/<纯数字>.m3u8，两种都要认。
-    private static boolean isBadUrl(String url) {
+    /**
+     * 过滤坏源：只针对咪咕数字 ID（返回非视频流，播不了）及其全代理路径。
+     * 普通订阅里数字 ID 可能是合法点播/直播地址，不能只凭“末段全数字”就整条丢掉。
+     * 命中条件：
+     *   1) 咪咕域名（migu.cn / miguvideo.com / migutv.com 等）且末段是数字；
+     *   2) 路径里带 /proxy/<数字>[.m3u8]（咪咕 ID 经代理转发后的既定形态）；
+     *   3) 频道名、tvg-id 或分组明确写着“咪咕/migu”且末段是数字。
+     */
+    private static boolean isBadUrl(String url, String name, String id, String group) {
         if (url == null) return false;
-        int q = url.indexOf('?');
-        if (q >= 0) url = url.substring(0, q);
-        int h = url.indexOf('#');
-        if (h >= 0) url = url.substring(0, h);
-        while (url.endsWith("/")) url = url.substring(0, url.length() - 1);
-        int lastSlash = url.lastIndexOf('/');
-        if (lastSlash < 0 || lastSlash == url.length() - 1) return false;
-        String tail = url.substring(lastSlash + 1);
+        if (!hasNumericTail(url)) return false;
+        String host = hostOf(url).toLowerCase(Locale.ROOT);
+        String path = pathOf(url).toLowerCase(Locale.ROOT);
+        if (host.contains("migu")) return true;
+        if (path.contains("/proxy/")) return true;
+        String meta = ((name == null ? "" : name) + "|" + (id == null ? "" : id)
+                + "|" + (group == null ? "" : group)).toLowerCase(Locale.ROOT);
+        return meta.contains("咪咕") || meta.contains("migu");
+    }
+
+    private static boolean hasNumericTail(String url) {
+        String u = url;
+        int q = u.indexOf('?');
+        if (q >= 0) u = u.substring(0, q);
+        int h = u.indexOf('#');
+        if (h >= 0) u = u.substring(0, h);
+        while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+        int lastSlash = u.lastIndexOf('/');
+        if (lastSlash < 0 || lastSlash == u.length() - 1) return false;
+        String tail = u.substring(lastSlash + 1);
         if (tail.isEmpty()) return false;
         int dot = tail.lastIndexOf('.');
         if (dot > 0) {
-            String ext = tail.substring(dot + 1).toLowerCase();
+            String ext = tail.substring(dot + 1).toLowerCase(Locale.ROOT);
             if (ext.equals("m3u8") || ext.equals("ts") || ext.equals("flv")
                     || ext.equals("mp4") || ext.equals("m3u") || ext.equals("php")
                     || ext.equals("xml") || ext.equals("aac") || ext.equals("mp3")) {
@@ -139,13 +162,114 @@ public class M3uParser {
         return true;
     }
 
-    private static String attr(String line, String key) {
-        String marker = key + "=\"";
-        int s = line.indexOf(marker);
-        if (s < 0) return "";
-        s += marker.length();
-        int e = line.indexOf('"', s);
-        if (e < 0) return "";
-        return line.substring(s, e).trim();
+    /** 取 URL 的主机部分（不含 scheme、用户信息和端口）。 */
+    private static String hostOf(String url) {
+        int scheme = url.indexOf("://");
+        int start = scheme >= 0 ? scheme + 3 : 0;
+        int end = url.indexOf('/', start);
+        int q = url.indexOf('?', start);
+        if (q >= 0 && (end < 0 || q < end)) end = q;
+        if (end < 0) end = url.length();
+        String host = url.substring(start, end);
+        int at = host.lastIndexOf('@');
+        if (at >= 0) host = host.substring(at + 1);
+        if (host.startsWith("[")) return host; // IPv6 字面量不参与咪咕域名判断
+        int colon = host.indexOf(':');
+        if (colon >= 0) host = host.substring(0, colon);
+        return host;
+    }
+
+    /** 取 URL 的路径部分（不含 query/fragment）。 */
+    private static String pathOf(String url) {
+        int scheme = url.indexOf("://");
+        int start = scheme >= 0 ? scheme + 3 : 0;
+        int p = url.indexOf('/', start);
+        if (p < 0) return "";
+        int end = url.length();
+        int q = url.indexOf('?', p);
+        if (q >= 0) end = q;
+        int h = url.indexOf('#', p);
+        if (h >= 0 && h < end) end = h;
+        return url.substring(p, end);
+    }
+
+    /** 找到不在引号内的第一个逗号（属性区与频道名的分隔符）。 */
+    static int indexOfUnquotedComma(String line) {
+        char quote = 0;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (quote != 0) {
+                if (c == '\\' && i + 1 < line.length()) {
+                    i++;
+                    continue;
+                }
+                if (c == quote) quote = 0;
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == ',') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 解析 #EXTINF 属性区。支持双引号、单引号与不带引号的值；引号内的逗号/空格不截断。
+     * 属性区截至第一个未加引号的逗号（其后是频道显示名）。
+     */
+    static Map<String, String> parseAttributes(String line) {
+        Map<String, String> out = new LinkedHashMap<>();
+        int end = indexOfUnquotedComma(line);
+        if (end < 0) end = line.length();
+        int start = line.indexOf(':');
+        int i = start >= 0 ? start + 1 : 0;
+        while (i < end) {
+            while (i < end) {
+                char c = line.charAt(i);
+                if (c == ' ' || c == '\t' || c == ',') i++;
+                else break;
+            }
+            if (i >= end) break;
+            int keyStart = i;
+            while (i < end) {
+                char c = line.charAt(i);
+                if (c == '=' || c == ' ' || c == '\t' || c == ',') break;
+                i++;
+            }
+            String key = line.substring(keyStart, i).trim().toLowerCase(Locale.ROOT);
+            while (i < end && (line.charAt(i) == ' ' || line.charAt(i) == '\t')) i++;
+            if (i >= end || line.charAt(i) != '=') {
+                // 时长等裸标记，跳过
+                if (i == keyStart) i++;
+                continue;
+            }
+            i++; // '='
+            while (i < end && (line.charAt(i) == ' ' || line.charAt(i) == '\t')) i++;
+            String value;
+            if (i < end && (line.charAt(i) == '"' || line.charAt(i) == '\'')) {
+                char quote = line.charAt(i++);
+                StringBuilder sb = new StringBuilder();
+                while (i < end) {
+                    char c = line.charAt(i++);
+                    if (c == '\\' && i < end) {
+                        sb.append(line.charAt(i++));
+                        continue;
+                    }
+                    if (c == quote) break;
+                    sb.append(c);
+                }
+                value = sb.toString();
+            } else {
+                int vStart = i;
+                while (i < end) {
+                    char c = line.charAt(i);
+                    if (c == ' ' || c == '\t' || c == ',') break;
+                    i++;
+                }
+                value = line.substring(vStart, i);
+            }
+            if (!key.isEmpty()) out.put(key, value.trim());
+        }
+        return out;
     }
 }

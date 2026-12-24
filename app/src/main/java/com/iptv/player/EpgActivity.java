@@ -1,7 +1,10 @@
 package com.iptv.player;
 
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.widget.EditText;
@@ -19,16 +22,29 @@ import java.util.Map;
 
 public class EpgActivity extends AppCompatActivity {
 
-    private List<Channel> allChannels = new ArrayList<>();
-    private List<Program> programs = new ArrayList<>();
-    private List<String> groups = new ArrayList<>();
+    private static final long NOW_TICK_MS = 30 * 1000L;
+
+    private final List<Channel> allChannels = new ArrayList<>();
+    private final List<String> groups = new ArrayList<>();
+    private EpgGuide guide = EpgGuide.EMPTY;
     private String currentGroup;
     private Channel currentChannel;
 
+    private GroupAdapter groupAdapter;
     private EpgChannelAdapter channelAdapter;
     private ProgramAdapter programAdapter;
     private RecyclerView progList;
     private Calendar selectedDate = Calendar.getInstance();
+    private ContentRepository repo;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    private final ContentRepository.Observer contentObserver = this::refreshFromRepo;
+    private final Runnable ticker = new Runnable() {
+        @Override public void run() {
+            if (currentChannel != null) showPrograms(currentChannel, false);
+            handler.postDelayed(this, NOW_TICK_MS);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -41,19 +57,19 @@ public class EpgActivity extends AppCompatActivity {
         findViewById(R.id.prevDayBtn).setOnClickListener(v -> {
             selectedDate.add(Calendar.DAY_OF_MONTH, -1);
             updateDateLabel();
-            if (currentChannel != null) showPrograms(currentChannel);
+            if (currentChannel != null) showPrograms(currentChannel, true);
         });
         findViewById(R.id.nextDayBtn).setOnClickListener(v -> {
             selectedDate.add(Calendar.DAY_OF_MONTH, 1);
             updateDateLabel();
-            if (currentChannel != null) showPrograms(currentChannel);
+            if (currentChannel != null) showPrograms(currentChannel, true);
         });
         findViewById(R.id.dateBtn).setOnClickListener(v -> {
             new android.app.DatePickerDialog(this,
                 (view, year, month, dayOfMonth) -> {
                     selectedDate.set(year, month, dayOfMonth);
                     updateDateLabel();
-                    if (currentChannel != null) showPrograms(currentChannel);
+                    if (currentChannel != null) showPrograms(currentChannel, true);
                 },
                 selectedDate.get(Calendar.YEAR),
                 selectedDate.get(Calendar.MONTH),
@@ -61,22 +77,14 @@ public class EpgActivity extends AppCompatActivity {
         });
         updateDateLabel();
 
-        allChannels = M3uParser.parse(Loader.readCacheString(this, "channels.m3u"));
-        programs = EpgParser.parse(Loader.readCacheString(this, "epg.xml"));
-
-        // 第一级：分组
-        Map<String, Boolean> gm = new LinkedHashMap<>();
-        for (Channel c : allChannels) gm.put(c.group, true);
-        groups = new ArrayList<>(gm.keySet());
-
         boolean portrait = getResources().getConfiguration().orientation
                 == android.content.res.Configuration.ORIENTATION_PORTRAIT;
         RecyclerView groupList = findViewById(R.id.epgGroupList);
         groupList.setLayoutManager(new LinearLayoutManager(this,
                 portrait ? LinearLayoutManager.HORIZONTAL : LinearLayoutManager.VERTICAL, false));
-        GroupAdapter groupAdapter = new GroupAdapter(groups, g -> {
+        groupAdapter = new GroupAdapter(groups, g -> {
             currentGroup = g;
-            applyChannels(currentQuery());
+            applyChannels(currentQuery(), true);
         });
         groupList.setAdapter(groupAdapter);
 
@@ -86,7 +94,7 @@ public class EpgActivity extends AppCompatActivity {
                 portrait ? LinearLayoutManager.HORIZONTAL : LinearLayoutManager.VERTICAL, false));
         channelAdapter = new EpgChannelAdapter(new ArrayList<>(), ch -> {
             currentChannel = ch;
-            showPrograms(ch);
+            showPrograms(ch, true);
         });
         chList.setAdapter(channelAdapter);
 
@@ -110,21 +118,60 @@ public class EpgActivity extends AppCompatActivity {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void afterTextChanged(Editable s) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
-                applyChannels(s.toString().trim().toLowerCase());
+                applyChannels(s.toString().trim().toLowerCase(), true);
             }
         });
 
-        if (!groups.isEmpty()) {
-            currentGroup = groups.get(0);
-            applyChannels("");
+        repo = ContentRepository.get(this);
+        repo.addObserver(contentObserver);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        repo.ensureChannels(false);
+        repo.ensurePrograms(false);
+        refreshFromRepo();
+        handler.removeCallbacks(ticker);
+        handler.postDelayed(ticker, NOW_TICK_MS);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(ticker);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        repo.removeObserver(contentObserver);
+        handler.removeCallbacksAndMessages(null);
+    }
+
+    private void refreshFromRepo() {
+        List<Channel> latest = repo.channels();
+        allChannels.clear();
+        allChannels.addAll(latest);
+        guide = repo.guide();
+
+        Map<String, Boolean> gm = new LinkedHashMap<>();
+        for (Channel c : allChannels) gm.put(c.group, true);
+        groups.clear();
+        groups.addAll(gm.keySet());
+        if (currentGroup == null || !groups.contains(currentGroup)) {
+            currentGroup = groups.isEmpty() ? null : groups.get(0);
         }
+        groupAdapter.setData(new ArrayList<>(groups));
+        boolean firstBind = currentChannel == null;
+        applyChannels(currentQuery(), firstBind);
     }
 
     private String currentQuery() {
         return ((EditText) findViewById(R.id.epgSearch)).getText().toString().trim().toLowerCase();
     }
 
-    private void applyChannels(String q) {
+    private void applyChannels(String q, boolean scrollToNow) {
         boolean searching = !q.isEmpty();
         List<Channel> filtered = new ArrayList<>();
         for (Channel c : allChannels) {
@@ -136,14 +183,48 @@ public class EpgActivity extends AppCompatActivity {
             }
         }
         channelAdapter.setData(filtered, searching);
-        // 自动选第一个显示节目
-        if (!filtered.isEmpty()) {
-            currentChannel = filtered.get(0);
-            showPrograms(currentChannel);
-        } else {
+        if (filtered.isEmpty()) {
+            // 过滤结果为空时必须清掉旧频道，否则点日期按钮会切回旧频道的节目
+            currentChannel = null;
             ((TextView) findViewById(R.id.epgTitle)).setText("无匹配频道");
             ((TextView) findViewById(R.id.epgHint)).setText("");
             programAdapter.setData(new ArrayList<>(), null);
+            programAdapter.setNowPos(-1);
+            setDateButtonsEnabled(false);
+            return;
+        }
+        Channel selected = null;
+        if (currentChannel != null) {
+            for (Channel c : filtered) {
+                if (sameChannel(c, currentChannel)) {
+                    selected = c;
+                    break;
+                }
+            }
+        }
+        if (selected == null) selected = filtered.get(0);
+        currentChannel = selected;
+        setDateButtonsEnabled(true);
+        showPrograms(currentChannel, scrollToNow);
+    }
+
+    private static boolean sameChannel(Channel a, Channel b) {
+        if (a == b) return true;
+        if (a == null || b == null) return false;
+        if (!a.id.isEmpty() || !b.id.isEmpty()) {
+            return a.id.equals(b.id) && a.name.equals(b.name);
+        }
+        return a.name.equals(b.name) && a.group.equals(b.group);
+    }
+
+    private void setDateButtonsEnabled(boolean enabled) {
+        int[] ids = {R.id.prevDayBtn, R.id.nextDayBtn, R.id.dateBtn};
+        for (int id : ids) {
+            TextView v = findViewById(id);
+            if (v != null) {
+                v.setEnabled(enabled);
+                v.setAlpha(enabled ? 1f : 0.4f);
+            }
         }
     }
 
@@ -152,31 +233,26 @@ public class EpgActivity extends AppCompatActivity {
         ((android.widget.TextView) findViewById(R.id.dateBtn)).setText(f.format(selectedDate.getTime()));
     }
 
-    private void showPrograms(Channel ch) {
+    private void showPrograms(Channel ch, boolean scrollToNow) {
         ((TextView) findViewById(R.id.epgTitle)).setText(ch.name);
-        List<Program> forCh = new ArrayList<>();
         java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault());
         String dayStr = day.format(selectedDate.getTime());
-        for (Program p : programs) {
-            if (p.channelId.equals(ch.id) && p.start.startsWith(dayStr)) forCh.add(p);
-        }
-        java.util.Collections.sort(forCh, (a, b) -> a.start.compareTo(b.start));
+        List<Program> forCh = guide.programsFor(ch, dayStr);
         java.text.SimpleDateFormat mdFmt = new java.text.SimpleDateFormat("MM月dd日", java.util.Locale.getDefault());
         String md = mdFmt.format(selectedDate.getTime());
         boolean isToday = dayStr.equals(day.format(java.util.Calendar.getInstance().getTime()));
         String label = isToday ? "今天" : md;
         ((TextView) findViewById(R.id.epgHint)).setText(label + " " + forCh.size() + " 个节目 · 点节目可直接观看 · 长按出 AI 摘要");
-        programAdapter.setData(forCh, ch);
 
-        // 今天：定位到此刻正在播出的节目并滚过去；不在时段内就落到下一个待播节目。
         int nowIdx = -1;
         if (isToday) {
             String nowStamp = new java.text.SimpleDateFormat("yyyyMMddHHmm", java.util.Locale.getDefault())
                     .format(new java.util.Date());
             nowIdx = EpgParser.indexOfNow(forCh, nowStamp);
         }
+        programAdapter.setData(forCh, ch);
         programAdapter.setNowPos(nowIdx);
-        if (nowIdx > 0 && progList != null) {
+        if (scrollToNow && nowIdx > 0 && progList != null) {
             RecyclerView.LayoutManager lm = progList.getLayoutManager();
             if (lm instanceof LinearLayoutManager) {
                 ((LinearLayoutManager) lm).scrollToPositionWithOffset(nowIdx, 0);
@@ -206,18 +282,25 @@ public class EpgActivity extends AppCompatActivity {
             return;
         }
 
+        final Context appCtx = getApplicationContext();
         final androidx.appcompat.app.AlertDialog dlg =
                 new androidx.appcompat.app.AlertDialog.Builder(this)
                         .setTitle(p.title)
                         .setMessage("正在让 Grok 生成摘要…")
                         .setNegativeButton("关闭", null)
                         .create();
+        final boolean[] userClosed = {false};
+        dlg.setOnDismissListener(d -> userClosed[0] = true);
         dlg.show();
 
         GrokClient.summarize(p, apiKey, (summary, error) -> {
-            if (isFinishing() || isDestroyed()) return;
+            // 先落缓存，再管界面：旋转/退出导致 Activity 销毁时也不丢结果，下次不用重复计费
             if (summary != null && !summary.isEmpty()) {
-                Store.saveSummary(this, cacheKey, summary);
+                Store.saveSummary(appCtx, cacheKey, summary);
+            }
+            if (isFinishing() || isDestroyed()) return;
+            if (userClosed[0]) return; // 用户主动关掉“正在生成”弹窗后不再弹新框
+            if (summary != null && !summary.isEmpty()) {
                 if (dlg.isShowing()) dlg.setMessage(summary);
                 else showTextDialog(p.title, summary);
             } else if (GrokClient.ERROR_BUSY.equals(error)) {

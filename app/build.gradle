@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+def releaseDate = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
+releaseDate.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Shanghai"))
+
 android {
     namespace 'com.iptv.player'
     compileSdk 36
@@ -10,8 +13,10 @@ android {
         applicationId 'com.iptv.player'
         minSdk 23
         targetSdk 35
-        versionCode 26
-        versionName '1.52'
+        versionCode 27
+        versionName '1.53'
+        // 关于页的发布日期随构建自动生成（北京时间），避免三版硬编码日期漂移
+        resValue "string", "release_date", releaseDate.format(new Date())
     }
 
     // 发布签名：口令从全局 ~/.gradle/gradle.properties 读取，绝不写进仓库。

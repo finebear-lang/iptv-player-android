@@ -10,8 +10,10 @@ import java.io.StringReader;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TimeZone;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -23,41 +25,83 @@ public class EpgParser {
             Pattern.CASE_INSENSITIVE);
 
     public static List<Program> parse(String xml) {
+        return parseGuide(xml).programs;
+    }
+
+    /**
+     * 解析 XMLTV：同时读取 &lt;programme&gt; 和 &lt;channel&gt; 的 display-name，
+     * 后者用于 M3U 没有 tvg-id / ID 不一致时的频道匹配兜底。
+     */
+    public static EpgGuide parseGuide(String xml) {
+        if (xml == null) return EpgGuide.EMPTY;
         List<Program> list = new ArrayList<>();
-        if (xml == null) return list;
+        Map<String, List<String>> names = new HashMap<>();
         try {
             XmlPullParser p = Xml.newPullParser();
             p.setInput(new StringReader(xml));
             int type = p.getEventType();
             while (type != XmlPullParser.END_DOCUMENT) {
-                if (type == XmlPullParser.START_TAG && "programme".equals(p.getName())) {
-                    String cid = p.getAttributeValue(null, "channel");
-                    String start = p.getAttributeValue(null, "start");
-                    String end = p.getAttributeValue(null, "stop");
-                    if (end == null || end.isEmpty()) end = p.getAttributeValue(null, "end");
-                    String title = "", desc = "";
-                    int inner = p.next();
-                    while (inner != XmlPullParser.END_TAG || !"programme".equals(p.getName())) {
-                        if (inner == XmlPullParser.END_DOCUMENT) break;
-                        if (inner == XmlPullParser.START_TAG) {
-                            if ("title".equals(p.getName())) title = p.nextText();
-                            else if ("desc".equals(p.getName())) desc = p.nextText();
-                        }
-                        inner = p.next();
-                        if (inner == XmlPullParser.END_TAG && "programme".equals(p.getName())) break;
+                if (type == XmlPullParser.START_TAG) {
+                    if ("programme".equals(p.getName())) {
+                        list.add(readProgramme(p));
+                    } else if ("channel".equals(p.getName())) {
+                        readChannel(p, names);
                     }
-                    list.add(new Program(cid == null ? "" : cid,
-                            title == null ? "" : title,
-                            normalizeTime(start),
-                            normalizeTime(end),
-                            desc == null ? "" : desc));
                 }
                 type = p.next();
             }
         } catch (XmlPullParserException | IOException e) {
             e.printStackTrace();
         }
-        return list;
+        return new EpgGuide(list, names);
+    }
+
+    private static Program readProgramme(XmlPullParser p) throws XmlPullParserException, IOException {
+        String cid = p.getAttributeValue(null, "channel");
+        String start = p.getAttributeValue(null, "start");
+        String end = p.getAttributeValue(null, "stop");
+        if (end == null || end.isEmpty()) end = p.getAttributeValue(null, "end");
+        String title = "", desc = "";
+        int inner = p.next();
+        while (inner != XmlPullParser.END_DOCUMENT) {
+            if (inner == XmlPullParser.END_TAG && "programme".equals(p.getName())) break;
+            if (inner == XmlPullParser.START_TAG) {
+                if ("title".equals(p.getName())) {
+                    String t = p.nextText();
+                    title = t == null ? "" : t;
+                } else if ("desc".equals(p.getName())) {
+                    String d = p.nextText();
+                    desc = d == null ? "" : d;
+                }
+            }
+            inner = p.next();
+        }
+        return new Program(cid == null ? "" : cid,
+                title == null ? "" : title,
+                normalizeTime(start),
+                normalizeTime(end),
+                desc == null ? "" : desc);
+    }
+
+    private static void readChannel(XmlPullParser p, Map<String, List<String>> names)
+            throws XmlPullParserException, IOException {
+        String id = p.getAttributeValue(null, "id");
+        List<String> displayNames = new ArrayList<>();
+        int inner = p.next();
+        while (inner != XmlPullParser.END_DOCUMENT) {
+            if (inner == XmlPullParser.END_TAG && "channel".equals(p.getName())) break;
+            if (inner == XmlPullParser.START_TAG && "display-name".equals(p.getName())) {
+                String t = p.nextText();
+                if (t != null) {
+                    String s = t.trim();
+                    if (!s.isEmpty()) displayNames.add(s);
+                }
+            }
+            inner = p.next();
+        }
+        if (id != null && !id.isEmpty() && !displayNames.isEmpty()) {
+            names.put(id, displayNames);
+        }
     }
 
     /**

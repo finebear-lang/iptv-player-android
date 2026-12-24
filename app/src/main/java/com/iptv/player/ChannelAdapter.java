@@ -17,15 +17,14 @@ public class ChannelAdapter extends RecyclerView.Adapter<ChannelAdapter.VH> {
     public interface OnSelect { void onSelect(Channel channel); }
 
     private List<Channel> data;
-    private List<Program> programs;
+    private EpgGuide guide = EpgGuide.EMPTY;
     private final OnSelect cb;
-    private Map<String, String> nowMap = new HashMap<>();
-    private long now = System.currentTimeMillis();
+    private Map<Channel, String> nowMap = new HashMap<>();
     private boolean showGroup = false;
 
-    public ChannelAdapter(List<Channel> data, List<Program> programs, OnSelect cb) {
+    public ChannelAdapter(List<Channel> data, EpgGuide guide, OnSelect cb) {
         this.data = data == null ? new ArrayList<>() : data;
-        this.programs = programs == null ? new ArrayList<>() : programs;
+        this.guide = guide == null ? EpgGuide.EMPTY : guide;
         this.cb = cb;
         buildNow();
     }
@@ -34,36 +33,29 @@ public class ChannelAdapter extends RecyclerView.Adapter<ChannelAdapter.VH> {
         this.showGroup = show;
     }
 
-    public void setData(List<Channel> data, List<Program> programs) {
-        this.data = data;
-        if (programs != null) this.programs = programs;
+    public void setData(List<Channel> data, EpgGuide guide) {
+        this.data = data == null ? new ArrayList<>() : data;
+        if (guide != null) this.guide = guide;
         buildNow();
         notifyDataSetChanged();
     }
 
-    public void setPrograms(List<Program> programs) {
-        this.programs = programs;
+    /** 节目时间跨过边界时刷新“正在播出”，不重建频道列表。 */
+    public void refreshNow() {
+        Map<Channel, String> old = new HashMap<>(nowMap);
         buildNow();
-        notifyDataSetChanged();
+        if (!old.equals(nowMap)) notifyDataSetChanged();
     }
 
     private void buildNow() {
         nowMap.clear();
-        now = System.currentTimeMillis();
-        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyyMMddHHmm", java.util.Locale.ROOT);
-        String cur = sdf.format(new java.util.Date(now));
-        for (Program p : programs) {
-            String s = stamp12(p.start);
-            String e = stamp12(p.end);
-            if (s.isEmpty() || e.isEmpty()) continue;
-            if (s.compareTo(cur) <= 0 && cur.compareTo(e) < 0 && !nowMap.containsKey(p.channelId)) {
-                nowMap.put(p.channelId, p.title);
-            }
+        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat(
+                "yyyyMMddHHmm", java.util.Locale.ROOT);
+        String cur = sdf.format(new java.util.Date());
+        for (Channel c : data) {
+            String title = guide.nowTitle(c, cur);
+            if (title != null && !title.isEmpty()) nowMap.put(c, title);
         }
-    }
-
-    private static String stamp12(String raw) {
-        return raw != null && raw.length() >= 12 ? raw.substring(0, 12) : "";
     }
 
     @NonNull
@@ -81,7 +73,7 @@ public class ChannelAdapter extends RecyclerView.Adapter<ChannelAdapter.VH> {
             h.group.setText(c.group);
             h.group.setVisibility(showGroup ? View.VISIBLE : View.GONE);
         }
-        String n = nowMap.get(c.id);
+        String n = nowMap.get(c);
         if (h.now != null) h.now.setText(n == null ? "" : n);
         h.itemView.setOnClickListener(v -> cb.onSelect(c));
     }

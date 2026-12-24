@@ -13,6 +13,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class Loader {
 
@@ -25,6 +27,55 @@ public class Loader {
 
     private static final int CONNECT_TIMEOUT_MS = 10000;
     private static final int READ_TIMEOUT_MS = 30000;
+    /** 与 ContentCodec 一致：订阅/EPG 拉取统一带一个常见 UA，避免部分服务器拒绝 Dalvik 默认 UA。 */
+    private static final String DEFAULT_UA =
+            "Mozilla/5.0 (Linux; Android) IPTVPlayer";
+
+    /**
+     * 缓存代次：设置页保存/迁移地址时递增并清掉旧文件，正在跑的旧请求不会再写回旧缓存。
+     */
+    private static final AtomicLong GENERATION = new AtomicLong();
+    private static final Object CACHE_LOCK = new Object();
+
+    /** 按 URL 生成缓存名，不同订阅互不覆盖，也不把令牌写进文件名。 */
+    public static String channelsCacheName(String url) {
+        return "channels-" + shortHash(url) + ".m3u";
+    }
+
+    public static String epgCacheName(String url) {
+        return "epg-" + shortHash(url) + ".xml";
+    }
+
+    private static String shortHash(String s) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] h = md.digest((s == null ? "" : s.trim()).getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(16);
+            for (int i = 0; i < 8; i++) {
+                sb.append(String.format("%02x", h[i] & 0xff));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return Integer.toHexString((s == null ? "" : s.trim()).hashCode());
+        }
+    }
+
+    /** 使所有在途刷新失效并清空订阅/EPG 缓存（含旧固定名与 ETag 元数据）。 */
+    public static void invalidateAll(Context c) {
+        synchronized (CACHE_LOCK) {
+            GENERATION.incrementAndGet();
+            File dir = c.getCacheDir();
+            File[] files = dir == null ? null : dir.listFiles();
+            if (files == null) return;
+            for (File f : files) {
+                String n = f.getName();
+                if (n.startsWith("channels.") || n.startsWith("epg.")
+                        || n.startsWith("channels-") || n.startsWith("epg-")) {
+                    deleteQuietly(f);
+                }
+            }
+        }
+    }
 
     /**
      * 后台刷新订阅/EPG：带 ETag / Last-Modified 条件请求，成功才原子覆盖缓存。
@@ -38,6 +89,7 @@ public class Loader {
             main.post(() -> cb.failed("地址为空"));
             return;
         }
+        final long gen = GENERATION.get();
         final File cacheFile = Store.cache(c, cacheName);
         final boolean hasCache = cacheFile.exists() && cacheFile.length() > 0;
         final String etag = hasCache ? readMeta(c, cacheName + ".etag") : "";
@@ -55,6 +107,8 @@ public class Loader {
                 conn.setRequestMethod("GET");
                 conn.setInstanceFollowRedirects(true);
                 conn.setRequestProperty("Accept", "*/*");
+                conn.setRequestProperty("User-Agent", DEFAULT_UA);
+                conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9");
                 if (!etag.isEmpty()) conn.setRequestProperty("If-None-Match", etag);
                 if (!lastMod.isEmpty()) conn.setRequestProperty("If-Modified-Since", lastMod);
                 int code = conn.getResponseCode();
@@ -68,9 +122,19 @@ public class Loader {
                     byte[] data = ContentCodec.gunzipIfNeeded(raw);
                     String text = ContentCodec.decodeText(data, conn.getContentType());
                     if (text.isEmpty()) throw new IOException("内容为空");
-                    writeAtomic(cacheFile, text.getBytes(StandardCharsets.UTF_8));
-                    saveMeta(c, cacheName, conn.getHeaderField("ETag"), conn.getHeaderField("Last-Modified"));
-                    content = text;
+                    boolean stale;
+                    synchronized (CACHE_LOCK) {
+                        stale = gen != GENERATION.get();
+                        if (!stale) {
+                            writeAtomic(cacheFile, text.getBytes(StandardCharsets.UTF_8));
+                            saveMeta(c, cacheName, conn.getHeaderField("ETag"), conn.getHeaderField("Last-Modified"));
+                        }
+                    }
+                    if (stale) {
+                        error = "地址已变更";
+                    } else {
+                        content = text;
+                    }
                 } else {
                     error = "HTTP " + code;
                 }

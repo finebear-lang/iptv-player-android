@@ -2,7 +2,6 @@ package com.iptv.player;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.Toast;
 
@@ -28,23 +27,26 @@ public class SettingsActivity extends AppCompatActivity {
             String m = m3uEdit.getText().toString().trim();
             String e = epgEdit.getText().toString().trim();
             String k = grokEdit.getText().toString().trim();
-            if (m.isEmpty()) {
+            // 开源版没有内置订阅，允许清空后由主界面提示去设置；内置订阅的版本仍要求非空
+            if (m.isEmpty() && !Store.DEFAULT_M3U.isEmpty()) {
                 Toast.makeText(this, "M3U 地址不能为空", Toast.LENGTH_SHORT).show();
                 return;
             }
+            if (!Store.saveGrokKey(this, k)) {
+                Toast.makeText(this, "Grok Key 保存失败，请重试", Toast.LENGTH_SHORT).show();
+                return;
+            }
             Store.save(this, m, e);
-            Store.saveGrokKey(this, k);
-            // 清缓存（含 ETag/Last-Modified），下次重新拉取
-            Loader.deleteCache(this, "channels.m3u");
-            Loader.deleteCache(this, "epg.xml");
+            // 使在途刷新失效并清缓存（含 ETag/Last-Modified），下次重新拉取
+            ContentRepository.get(this).invalidate();
             Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
             finish();
         });
 
+        // 只恢复地址，不动用户已经填写的 Grok Key
         findViewById(R.id.resetBtn).setOnClickListener(v -> {
             m3uEdit.setText(Store.DEFAULT_M3U);
             epgEdit.setText(Store.DEFAULT_EPG);
-            grokEdit.setText("");
         });
 
         findViewById(R.id.aboutBtn).setOnClickListener(v ->

@@ -40,6 +40,13 @@ public class Channel {
         this.url = u.isEmpty() ? "" : u.get(0);
     }
 
+    /** 追加一个源，同时保持 urls 快照与 sources 同步。 */
+    public void addSource(Source src) {
+        if (src == null || src.url.isEmpty()) return;
+        sources.add(src);
+        urls.add(src.url);
+    }
+
     public int sourceCount() {
         return sources.size();
     }

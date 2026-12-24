@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   IPTV 播放源大量使用 http，所以 base-config 放行明文；
-  但唯一会携带 API Key 的域名 api.x.ai 单独钉死为仅 TLS，
-  即使以后有人改错了 endpoint，密钥也不会以明文发出。
+  唯一会携带 API Key 的域名 api.x.ai 单独钉死为仅 TLS。
+  GrokClient 还会在每次请求前校验 endpoint 必须是 https://api.x.ai/...，
+  这样以后即使改错 endpoint，也不会把 Key 发往明文地址或其他域名。
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />

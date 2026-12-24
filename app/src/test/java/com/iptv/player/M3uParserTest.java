@@ -24,6 +24,10 @@ public class M3uParserTest {
         assertEquals("cctv1", c.id);
         assertEquals(2, c.sources.size());
         assertEquals("http://example.com/a.m3u8", c.sources.get(0).url);
+        assertEquals(2, c.urls.size());
+        assertEquals("http://example.com/b.m3u8", c.urls.get(1));
+        assertEquals("http://example.com/a.m3u8", c.url);
+        assertEquals("http://example.com/b.m3u8", c.urlAt(1));
         assertEquals("Mozilla/5.0 UA", c.sources.get(0).userAgent);
         assertEquals("https://example.com/ref", c.sources.get(0).referrer);
         assertEquals("", c.sources.get(1).userAgent);
@@ -50,6 +54,53 @@ public class M3uParserTest {
         List<Channel> ch = M3uParser.parse(m3u);
         assertEquals(1, ch.size());
         assertEquals("ok2", ch.get(0).id);
+    }
+
+    @Test public void keepsNumericPathsThatAreNotMigu() {
+        String m3u = "#EXTM3U\n"
+                + "#EXTINF:-1 tvg-id=\"a\" tvg-name=\"普通1\" group-title=\"通用\",普通1\n"
+                + "http://example.com/live/12345.m3u8\n"
+                + "#EXTINF:-1 tvg-id=\"b\" tvg-name=\"普通2\" group-title=\"通用\",普通2\n"
+                + "http://example.com/live/12345\n"
+                + "#EXTINF:-1 tvg-id=\"c\" tvg-name=\"普通3\" group-title=\"通用\",普通3\n"
+                + "http://example.com/live/123456\n";
+        List<Channel> ch = M3uParser.parse(m3u);
+        assertEquals(3, ch.size());
+        assertEquals("http://example.com/live/12345.m3u8", ch.get(0).url);
+        assertEquals("http://example.com/live/12345", ch.get(1).url);
+        assertEquals("http://example.com/live/123456", ch.get(2).url);
+    }
+
+    @Test public void dropsNumericMiguHostEvenWithoutMiguName() {
+        String m3u = "#EXTM3U\n"
+                + "#EXTINF:-1 tvg-id=\"x\" tvg-name=\"普通\" group-title=\"通用\",普通\n"
+                + "http://cache.miguvideo.com/live/123456\n"
+                + "#EXTINF:-1 tvg-id=\"y\" tvg-name=\"普通2\" group-title=\"通用\",普通2\n"
+                + "http://cache.miguvideo.com/live/index.m3u8\n";
+        List<Channel> ch = M3uParser.parse(m3u);
+        assertEquals(1, ch.size());
+        assertEquals("y", ch.get(0).id);
+    }
+
+    @Test public void handlesQuotedCommasAndSingleQuotedAttributes() {
+        String m3u = "#EXTM3U\n"
+                + "#EXTINF:-1 tvg-id=\"a,b\" group-title=\"A,B\",NameWithCommaAttr\n"
+                + "http://example.com/a.m3u8\n"
+                + "#EXTINF:-1 tvg-id='x' group-title='SQ',SingleQuoted\n"
+                + "http://example.com/b.m3u8\n"
+                + "#EXTINF:-1 tvg-id=abc group-title=G,Unquoted\n"
+                + "http://example.com/c.m3u8\n";
+        List<Channel> ch = M3uParser.parse(m3u);
+        assertEquals(3, ch.size());
+        assertEquals("a,b", ch.get(0).id);
+        assertEquals("A,B", ch.get(0).group);
+        assertEquals("NameWithCommaAttr", ch.get(0).name);
+        assertEquals("x", ch.get(1).id);
+        assertEquals("SQ", ch.get(1).group);
+        assertEquals("SingleQuoted", ch.get(1).name);
+        assertEquals("abc", ch.get(2).id);
+        assertEquals("G", ch.get(2).group);
+        assertEquals("Unquoted", ch.get(2).name);
     }
     @Test public void parsesRadioFlagAndMerges() {
         String m3u = "#EXTM3U\n"

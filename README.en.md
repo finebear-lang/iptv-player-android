@@ -21,11 +21,11 @@ A lightweight Android IPTV player for **M3U playlists** and **XMLTV EPG**, built
 - **Responsive layout** — two columns on phones, three on tablets and TV; the radio page re-flows when the orientation changes; player goes fullscreen
 - **Remote-friendly** — focus highlight and D-pad navigation throughout
 - **Dead-source filtering** — skips obviously invalid entries so the list stays usable
-- **Local cache** — cached content shows first; background conditional refresh (ETag/Last-Modified), throttled to once per 5 minutes, with atomic writes
+- **Local cache** — cached content shows first; background conditional refresh (ETag/Last-Modified), throttled to once per 5 minutes, with atomic writes; caches are keyed by playlist URL and download/parse run off the main thread
 - **Multi-source channels** — entries sharing a `tvg-id` merge into one channel holding all its URLs, each with its own request headers; the player shows a source switcher and falls back automatically after two failed retries
 - **Programme info bar** — the player shows the current and next programme from the EPG, refreshed every 30 seconds, including programmes crossing midnight
 - **AI programme summaries** (optional) — long-press a programme for a one-line summary from Grok
-- **Privacy tightened by default** — system backup off, the API domain pinned to TLS, internal screens not exported
+- **Privacy tightened by default** — system backup off, Grok key encrypted with Android Keystore, the API domain pinned to TLS and re-checked before every request, internal screens not exported
 - **Small package** — R8 and resource shrinking since 1.35, release APK about 2.8 MB
 
 ## Screenshots
@@ -62,15 +62,15 @@ Setup:
 2. In the app: Settings → `Grok API Key` → save
 3. Long-press a programme in the EPG list
 
-Implementation notes: uses xAI's **Responses API** (`https://api.x.ai/v1/responses`) with `grok-4.20-non-reasoning`. That model is deliberately non-reasoning — a one-line summary should not wait on chain-of-thought — and costs $1.25/M input tokens, $2.50/M output. The key lives in local `SharedPreferences`, requests go only to `api.x.ai` with no relay in between. Leave the field blank and the feature is inert; everything else keeps working.
+Implementation notes: uses xAI's **Responses API** (`https://api.x.ai/v1/responses`) with `grok-4.20-non-reasoning`. That model is deliberately non-reasoning — a one-line summary should not wait on chain-of-thought — and costs $1.25/M input tokens, $2.50/M output. The key is encrypted with an AES/GCM key from the Android Keystore and stored locally; before every request `GrokClient` also checks that the endpoint is `https://api.x.ai/...`. Requests go only to `api.x.ai` with no relay in between. Leave the field blank and the feature is inert; everything else keeps working.
 
 ## Privacy and security
 
 | | |
 |---|---|
 | System backup | `android:allowBackup="false"` — without it the API key, playlist URLs and EPG cache ride along into Google Drive auto-backup or `adb backup` |
-| Transport | Playlists may be plain http, so cleartext stays allowed; `api.x.ai` — the only host that ever sees the key — is pinned to TLS via `network_security_config`, so a mistyped endpoint cannot downgrade it |
-| Key | Local `SharedPreferences`, supplied by the user; never bundled, never relayed, never uploaded. Empty value means the feature is inert |
+| Transport | Playlists may be plain http, so cleartext stays allowed; `api.x.ai` — the only host that ever sees the key — is pinned to TLS via `network_security_config`, and `GrokClient` re-checks that the endpoint is `https://api.x.ai` before each request |
+| Key | Encrypted with an AES/GCM key from the Android Keystore and stored locally; supplied by the user; never bundled, never relayed, never uploaded. An old plaintext key in `SharedPreferences` is migrated and removed on first read |
 | Server retention | Requests set `"store": false` |
 | Exported components | Everything except the launcher is `exported="false"`; other apps cannot open the EPG, player or settings directly |
 
@@ -164,18 +164,19 @@ A review against Apple's eight HIG principles is written up in [docs/design.md](
 
 ## Verified / not verified
 
-**Verified:** 18 JVM unit tests pass (M3U headers/merge/dead sources, radio flag and name cleanup, GBK and gzip decoding, EPG time zones/current programme); `assembleRelease`, R8 and APK signature checks pass; the manifest was checked (`allowBackup=false`, `api.x.ai` pinned to TLS, internal components not exported); CI runs unit tests and builds debug and release.
+**Verified:** 31 JVM unit tests pass (M3U headers/merge/dead sources and quoted attributes, radio flag and name cleanup, GBK/UTF-8 decoding and size limit, EPG time zones/current programme/display-name fallback, cache names without the playlist URL, Grok endpoint check); `assembleRelease`, R8 and APK signature checks pass; the manifest was checked (`allowBackup=false`, `api.x.ai` pinned to TLS, internal components not exported); CI runs unit tests and builds debug and release.
 
 **Verified on device** (Xiaomi M332BF / Android 17, 2026-12-20, clean build 1.43): portrait launch and the 884-channel list work; cross-group search for `CCTV` returned 33 channels with their group labels; the EPG highlighted “正在播出 13:35-13:50 味解乡愁” (matching Beijing time), and EPG search for `CNR` listed channels with group labels; EPG → 辽宁广播 → 大连交通广播 → 文艺大连 opened the radio player showing “正在播放 · 广播” with the sound-wave/spectrum visual; CNR-1 中国之声 opened from main-list search and played.
 
 **Verified on device** (Xiaomi Pad 25079RPDCC / Android 17, 2026-12-20, clean build 1.52): landscape main screen (group column + three-column grid), EPG and radio page layouts work; after rotating the radio page from portrait to landscape the title/status block returns to the middle instead of overlapping the spectrum.
 
-**Not verified:** radio automatic reconnect after errors/stalled buffering, edge cases of HLS/progressive detection, GBK/gzip playlists and `#EXTVLCOPT` UA/Referer sources, and cache-first/background refresh details have not been individually re-tested on device; the Grok summary has not been run with a real key; the 1.37 visual review has not been repeated.
+**Not verified:** radio automatic reconnect after errors/stalled buffering, edge cases of HLS/progressive detection, GBK/gzip playlists and `#EXTVLCOPT` UA/Referer sources, and cache-first/background refresh details have not been individually re-tested on device; the Grok summary has not been run with a real key; the 1.37 visual review has not been repeated. **The 1.53 fixes (audio focus, hidden bars not clickable, fullscreen exit orientation, live EPG refresh, Grok key encryption/migration, cache and retry callback lifecycles) still need on-device regression.**
 
 ## Changelog
 
 | When | Version | What changed |
 |---|---|---|
+| 2026-12-24 | **1.53** | Comprehensive review fixes: numeric M3U paths no longer over-filtered; quote-aware attribute parsing; settings keep the Grok key and the open-source version can clear its playlist; retry/source-switch callbacks invalidated by lifecycle and sequence; radio sources fail over after repeated errors; shared subscription/EPG repository with background parsing, per-URL caches, persisted 5-minute throttle and clearing EPG state when the URL is removed; EPG display-name fallback and channel/day index; download/decompression size limit; fullscreen exit orientation, audio focus, hidden bars not clickable; live “on now” refresh every 30s on main/EPG screens; Grok summaries cached before UI and no popup after the user closes the dialog, summary cache capped at 200; About release date injected by the build; UTF-8/GBK mislabelling fixed; VIP forces its built-in subscription; Grok key encrypted with Android Keystore AES/GCM and endpoint validated; unit tests added to all three builds, LF unified, tri-version sync check script added |
 | 2026-12-20 | **1.52** | Version number aligned to 1.52 (versionCode 26); fixed the radio-page title/status block not repositioning after orientation changes and overlapping the spectrum/bottom programme bar; spectrum bars now leave room for the bottom programme bar in landscape; README corrected for build tools, CI unit tests, project layout and on-device verification status |
 | 2026-12-20 | **1.43** | Radio support: parse `radio="true"`, strip private-use glyphs from names, rewrite radio sources to the proxy path, detect HLS vs progressive audio, reconnect on end/error/stalled buffering; dedicated radio player with sound-wave/spectrum visualisation; fixed the radio flag not being passed from the EPG screen; build tools upgraded to AGP 8.10.0 / Gradle 8.11.1 |
 | 2026-12-17 | **1.40** | **Fix 1.39 crash on portrait phones/tablets**: `layout-port/item_channel.xml` was missing `channelGroup`, so `ChannelAdapter` NPE'd on `TextView.setText` (landscape TVs were unaffected). Ported layout added the view; `ChannelAdapter` now null-checks the three bound views |

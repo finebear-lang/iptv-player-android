@@ -34,6 +34,8 @@ public class GrokClient {
     public static final String ERROR_BUSY = "该节目正在生成中，请稍候";
 
     private static final String ENDPOINT = "https://api.x.ai/v1/responses";
+    /** 唯一允许携带 API Key 的主机；改 endpoint 时必须同时通过这里的校验。 */
+    static final String ENDPOINT_HOST = "api.x.ai";
     /** 非推理型：摘要这种短任务不该等思维链。输入 $1.25 / 输出 $2.50 每百万 token。 */
     private static final String MODEL = "grok-4.20-non-reasoning";
 
@@ -78,6 +80,9 @@ public class GrokClient {
             String error = null;
             HttpURLConnection conn = null;
             try {
+                if (!isAllowedEndpoint(ENDPOINT)) {
+                    throw new IllegalStateException("接口地址不安全");
+                }
                 String desc = p.desc == null ? "" : p.desc.trim();
                 if (desc.length() > 1200) desc = desc.substring(0, 1200);
 
@@ -126,6 +131,18 @@ public class GrokClient {
             final String s = summary, e = error;
             post(() -> cb.done(s, e));
         });
+    }
+
+    /** 只允许 https://api.x.ai/...；防止以后改错 endpoint 时把密钥明文或发往别的域。 */
+    static boolean isAllowedEndpoint(String endpoint) {
+        if (endpoint == null) return false;
+        try {
+            URL u = new URL(endpoint);
+            return "https".equalsIgnoreCase(u.getProtocol())
+                    && ENDPOINT_HOST.equalsIgnoreCase(u.getHost());
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static void post(Runnable r) {
