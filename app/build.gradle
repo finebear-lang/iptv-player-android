@@ -13,8 +13,8 @@ android {
         applicationId 'com.iptv.player'
         minSdk 23
         targetSdk 35
-        versionCode 29
-        versionName '1.55'
+        versionCode 30
+        versionName '1.56'
         // 关于页的发布日期随构建自动生成（北京时间），避免三版硬编码日期漂移
         resValue "string", "release_date", releaseDate.format(new Date())
     }

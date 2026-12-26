@@ -10,15 +10,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
+import androidx.annotation.OptIn;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.hls.HlsMediaSource;
@@ -34,6 +33,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+@OptIn(markerClass = UnstableApi.class)
 public class PlayerActivity extends AppCompatActivity {
 
     private static final long NOW_REFRESH_MS = 30 * 1000L;
@@ -76,32 +76,9 @@ public class PlayerActivity extends AppCompatActivity {
     private TextView sourceLabel;
     /** 赛事直播频道（/relay/websports-<id>.m3u8）：服务端同时探到多条 CDN 线路，可手动切换。 */
     private boolean singleSourceLines = false;
-    private static final class LineOption {
-        final String key;
-        final int height;
-        final int segments;
-        final double windowSec;
-
-        LineOption(String key, int height, int segments, double windowSec) {
-            this.key = key;
-            this.height = height;
-            this.segments = segments;
-            this.windowSec = windowSec;
-        }
-
-        String qualityLabel() {
-            return height > 0 ? height + "p" : "清晰度未知";
-        }
-
-        String windowLabel() {
-            if (windowSec <= 0) return "缓冲窗口未知";
-            String dur = windowSec >= 10
-                    ? Math.round(windowSec) + " 秒"
-                    : String.format(Locale.ROOT, "%.1f 秒", windowSec);
-            return segments > 0 ? segments + " 片 / " + dur : dur;
-        }
-    }
-    private final List<LineOption> lineOptions = new ArrayList<>();
+    private final List<RelayLines.Option> lineOptions = new ArrayList<>();
+    /** 服务端 lines=1 返回的当前激活线路 key（用于弹窗勾选与摘要）。 */
+    private String serverActiveLine = "";
     private String forcedLine = "";
     private boolean linesLoading = false;
     private boolean showLinesWhenReady = false;
@@ -119,10 +96,16 @@ public class PlayerActivity extends AppCompatActivity {
     private boolean pendingPlayOnResume = false;
     /** 非广播失败重试/换源的序号：手动换源或生命周期变化后旧回调自动失效。 */
     private int pendingRetrySeq = -1;
+    /** 后台期间出错时先记下，回到前台再补排重试（onStop 会取消已排的回调）。 */
+    private boolean pendingRetryOnResume = false;
     private final Runnable retryTask = () -> {
-        if (!activityResumed || isFinishing() || isDestroyed() || player == null) return;
+        if (isFinishing() || isDestroyed() || player == null) return;
         if (pendingRetrySeq != playSeq) return;
         pendingRetrySeq = -1;
+        if (!activityResumed) {
+            pendingRetryOnResume = true;
+            return;
+        }
         playCurrent();
     };
     /** 广播断线自愈：连续流/HLS 结束、出错或卡缓冲超时后自动重连（1/2/4/8 秒退避）。 */
@@ -232,10 +215,24 @@ public class PlayerActivity extends AppCompatActivity {
                         scheduleRadioReconnect();
                         return;
                     }
-                    if (retryCount < 2) {
+                    int action = RelayLines.nextErrorAction(
+                            singleSourceLines, forcedLine, retryCount, failedSources, sources.size());
+                    if (action == RelayLines.ACTION_RETRY) {
                         retryCount++;
                         scheduleRetry(1500);
-                    } else if (failedSources + 1 < sources.size()) {
+                    } else if (action == RelayLines.ACTION_FALLBACK_AUTO) {
+                        // 手动选的线路重试两次仍失败：清掉强制线路回退自动选线，并刷新旧线路列表
+                        forcedLine = "";
+                        retryCount = 0;
+                        failedSources = 0;
+                        lineOptions.clear();
+                        serverActiveLine = "";
+                        updateSourceUi();
+                        refreshLineOptionsQuietly();
+                        Toast.makeText(PlayerActivity.this,
+                                "所选线路播放失败，已回退自动选线", Toast.LENGTH_SHORT).show();
+                        scheduleRetry(600);
+                    } else if (action == RelayLines.ACTION_NEXT_SOURCE) {
                         // 当前源重试两次仍失败 -> 自动换下一个源
                         failedSources++;
                         sourceIndex = (sourceIndex + 1) % sources.size();
@@ -245,6 +242,14 @@ public class PlayerActivity extends AppCompatActivity {
                                 "线路失败，已换到源 " + (sourceIndex + 1) + "/" + sources.size(),
                                 Toast.LENGTH_SHORT).show();
                         scheduleRetry(800);
+                    } else if (singleSourceLines) {
+                        // 单源赛事直播：线路列表可能已过期，清缓存并后台重新查询
+                        lineOptions.clear();
+                        serverActiveLine = "";
+                        updateSourceUi();
+                        refreshLineOptionsQuietly();
+                        Toast.makeText(PlayerActivity.this,
+                                "该直播线路暂时无法播放，请稍后重试", Toast.LENGTH_SHORT).show();
                     } else {
                         Toast.makeText(PlayerActivity.this,
                                 sources.size() > 1 ? "该频道所有源都播放失败" : "该频道暂时无法播放，请换个频道试试",
@@ -349,7 +354,7 @@ public class PlayerActivity extends AppCompatActivity {
         final Source src = sources.get(sourceIndex);
         String urlForPlay = src.url;
         if (singleSourceLines && !forcedLine.isEmpty()) {
-            urlForPlay = appendLineParam(urlForPlay, forcedLine);
+            urlForPlay = RelayLines.appendLineParam(urlForPlay, forcedLine);
         }
         final String playUrl = isRadio ? radioPlayUrl(urlForPlay) : urlForPlay;
         if (isRadio && !radioProgressiveUrls.contains(playUrl) && !radioHlsUrls.contains(playUrl)) {
@@ -602,10 +607,7 @@ public class PlayerActivity extends AppCompatActivity {
             Toast.makeText(this, "该频道只有 1 个源", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!lineOptions.isEmpty()) {
-            showLineDialog();
-            return;
-        }
+        // 每次点「换源」都重新查一次 lines=1，避免服务端线路已变化/某条 CDN 挂掉后只弹旧列表
         showLinesWhenReady = true;
         if (linesLoading) {
             Toast.makeText(this, "正在查询可用线路，请稍候…", Toast.LENGTH_SHORT).show();
@@ -645,14 +647,40 @@ public class PlayerActivity extends AppCompatActivity {
 
     private String lineSummaryText() {
         if (lineOptions.isEmpty()) return "自动选线";
-        if (forcedLine.isEmpty()) return "线路：自动";
+        if (forcedLine.isEmpty()) {
+            int ai = activeIndex();
+            return ai >= 0
+                    ? "线路：自动（当前 " + lineOptions.get(ai).displayName() + "）"
+                    : "线路：自动";
+        }
         for (int i = 0; i < lineOptions.size(); i++) {
             if (lineOptions.get(i).key.equals(forcedLine)) return "线路：" + (i + 1) + "/" + lineOptions.size();
         }
         return "线路：自动";
     }
 
-    /** 选线路按钮点击后：没缓存就拉一次服务端线路列表（?lines=1），成功弹单选列表。 */
+    /** 当前应高亮的线路下标：强制线路优先，否则取服务端 active 字段（或行内 active）。 */
+    private int activeIndex() {
+        if (lineOptions.isEmpty()) return -1;
+        String want = !forcedLine.isEmpty() ? forcedLine : serverActiveLine;
+        if (want != null && !want.isEmpty()) {
+            for (int i = 0; i < lineOptions.size(); i++) {
+                if (want.equals(lineOptions.get(i).key)) return i;
+            }
+        }
+        for (int i = 0; i < lineOptions.size(); i++) {
+            if (lineOptions.get(i).active) return i;
+        }
+        return -1;
+    }
+
+    /** 失败后后台静默刷新线路表，不弹提示、不自动弹窗。 */
+    private void refreshLineOptionsQuietly() {
+        if (!singleSourceLines || linesLoading || isFinishing() || isDestroyed() || sources.isEmpty()) return;
+        fetchLineOptions(false);
+    }
+
+    /** 查询服务端线路列表（?lines=1），成功弹单选列表；带源配置的 UA/Referer，保留原 URL 参数。 */
     private void fetchLineOptions(boolean userAsked) {
         if (sources.isEmpty() || !singleSourceLines) return;
         linesLoading = true;
@@ -662,47 +690,38 @@ public class PlayerActivity extends AppCompatActivity {
             sourceBtn.setText("查询线路…");
             Toast.makeText(this, "正在查询可用线路，约 5~15 秒…", Toast.LENGTH_SHORT).show();
         }
-        final String baseUrl = sources.get(0).url;
+        final Source src = sources.get(0);
+        final String baseUrl = src.url;
         new Thread(() -> {
-            List<LineOption> got = null;
+            RelayLines.Result result = null;
             String err = null;
             try {
-                String text = httpGetText(linesQueryUrl(baseUrl), 22000);
-                JSONObject root = new JSONObject(text);
-                if (!root.optBoolean("success", false)) {
-                    err = root.optString("message", "服务端没有返回线路");
-                } else {
-                    JSONArray arr = root.optJSONArray("lines");
-                    got = new ArrayList<>();
-                    if (arr != null) {
-                        for (int i = 0; i < arr.length(); i++) {
-                            JSONObject o = arr.optJSONObject(i);
-                            if (o == null) continue;
-                            String key = o.optString("key", "");
-                            if (key.isEmpty()) continue;
-                            got.add(new LineOption(key, o.optInt("height", 0), o.optInt("segments", 0), o.optDouble("windowSec", 0)));
-                        }
-                    }
+                String text = httpGetText(RelayLines.linesQueryUrl(baseUrl), 22000, src);
+                result = RelayLines.parse(text);
+                if (!result.success) {
+                    err = result.message.isEmpty() ? "服务端没有返回线路" : result.message;
+                    result = null;
                 }
             } catch (Exception e) {
                 err = e.getMessage();
             }
-            final List<LineOption> fGot = got;
+            final RelayLines.Result fResult = result;
             final String fErr = err;
             handler.post(() -> {
                 linesLoading = false;
                 if (isFinishing() || isDestroyed()) return;
-                if (fGot != null) {
+                if (fResult != null) {
                     lineOptions.clear();
-                    lineOptions.addAll(fGot);
+                    lineOptions.addAll(fResult.lines);
+                    serverActiveLine = fResult.active;
                 }
                 updateSourceUi();
                 showBarTemporarily();
                 if (showLinesWhenReady) {
                     showLinesWhenReady = false;
-                    if (fGot == null) {
+                    if (fResult == null) {
                         Toast.makeText(this, "线路查询失败：" + (fErr == null || fErr.isEmpty() ? "网络错误" : fErr), Toast.LENGTH_LONG).show();
-                    } else if (fGot.isEmpty()) {
+                    } else if (fResult.lines.isEmpty()) {
                         Toast.makeText(this, "这场暂时没有查到可切换的线路", Toast.LENGTH_SHORT).show();
                     } else {
                         showLineDialog();
@@ -714,13 +733,16 @@ public class PlayerActivity extends AppCompatActivity {
 
     private void showLineDialog() {
         if (isFinishing() || isDestroyed() || lineOptions.isEmpty()) return;
+        int activeIdx = activeIndex();
         final String[] items = new String[lineOptions.size() + 1];
         items[0] = "自动选择（推荐，自动挑最优线路）";
-        int checked = 0;
+        int checked = activeIdx >= 0 ? activeIdx + 1 : 0;
         for (int i = 0; i < lineOptions.size(); i++) {
-            LineOption o = lineOptions.get(i);
+            RelayLines.Option o = lineOptions.get(i);
             String extra = o.windowSec >= 28 ? "（缓冲更足）" : "";
-            items[i + 1] = "线路 " + (i + 1) + "：" + o.qualityLabel() + " · " + o.windowLabel() + extra;
+            String cur = i == activeIdx ? "（当前）" : "";
+            items[i + 1] = "线路 " + (i + 1) + "：" + o.displayName() + cur
+                    + " · " + o.qualityLabel() + " · " + o.windowLabel() + extra;
             if (!forcedLine.isEmpty() && o.key.equals(forcedLine)) checked = i + 1;
         }
         new androidx.appcompat.app.AlertDialog.Builder(this)
@@ -754,60 +776,41 @@ public class PlayerActivity extends AppCompatActivity {
         if (key.isEmpty()) {
             Toast.makeText(this, "已恢复自动选择线路", Toast.LENGTH_SHORT).show();
         } else {
-            LineOption o = which > 0 && which <= lineOptions.size() ? lineOptions.get(which - 1) : null;
-            String detail = o == null ? "" : "（" + o.qualityLabel() + " · " + o.windowLabel() + "）";
+            RelayLines.Option o = which > 0 && which <= lineOptions.size() ? lineOptions.get(which - 1) : null;
+            String detail = o == null ? ""
+                    : "（" + o.displayName() + " · " + o.qualityLabel() + " · " + o.windowLabel() + "）";
             Toast.makeText(this, "已切到线路 " + which + "/" + lineOptions.size() + detail, Toast.LENGTH_SHORT).show();
         }
     }
 
-    private static String linesQueryUrl(String base) {
-        String clean = base;
-        int q = clean.indexOf('?');
-        if (q >= 0) clean = clean.substring(0, q);
-        return clean + "?lines=1";
-    }
-
-    private static String appendLineParam(String url, String line) {
-        if (line == null || line.isEmpty()) return url;
-        String clean = url;
-        String frag = "";
-        int hash = clean.indexOf('#');
-        if (hash >= 0) {
-            frag = clean.substring(hash);
-            clean = clean.substring(0, hash);
-        }
-        // 去掉旧的 line 参数，避免重复播放后参数叠加
-        clean = clean.replaceAll("([?&])line=[^&]*", "$1");
-        clean = clean.replaceAll("[?&]+$", "");
-        try {
-            String sep = clean.contains("?") ? "&" : "?";
-            return clean + sep + "line=" + java.net.URLEncoder.encode(line, "UTF-8") + frag;
-        } catch (java.io.UnsupportedEncodingException e) {
-            return url;
-        }
-    }
-
-    private static String httpGetText(String url, int readTimeoutMs) throws Exception {
+    private static String httpGetText(String url, int readTimeoutMs, Source src) throws Exception {
         java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
         try {
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(readTimeoutMs);
             conn.setRequestMethod("GET");
             conn.setRequestProperty("Accept", "application/json");
+            // 与播放时 DefaultHttpDataSource 保持一致：带源配置里的 User-Agent / Referer
+            if (src != null && !src.userAgent.isEmpty()) conn.setRequestProperty("User-Agent", src.userAgent);
+            if (src != null && !src.referrer.isEmpty()) conn.setRequestProperty("Referer", src.referrer);
             int code = conn.getResponseCode();
             java.io.InputStream is = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
             java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
             if (is != null) {
                 byte[] buf = new byte[4096];
                 int n;
-                while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+                while ((n = is.read(buf)) > 0) {
+                    if (bos.size() + n > 1024 * 1024) throw new IllegalStateException("线路响应过大");
+                    bos.write(buf, 0, n);
+                }
                 is.close();
             }
             String text = bos.toString("UTF-8");
             if (code < 200 || code >= 300) {
                 String msg = "";
                 try {
-                    msg = new JSONObject(text).optString("message", "");
+                    RelayLines.Result parsed = RelayLines.parse(text);
+                    if (!parsed.success && !parsed.message.startsWith("线路列表解析失败")) msg = parsed.message;
                 } catch (Exception ignored) {
                 }
                 if (msg == null || msg.isEmpty()) {
@@ -929,6 +932,10 @@ public class PlayerActivity extends AppCompatActivity {
             updateNowNext();
         }
         if (isRadio && radioReconnecting && !radioReconnectPending) scheduleRadioReconnect();
+        if (pendingRetryOnResume) {
+            pendingRetryOnResume = false;
+            if (!sources.isEmpty()) scheduleRetry(200);
+        }
         if (pendingPlayOnResume) {
             pendingPlayOnResume = false;
             playCurrent();
@@ -968,6 +975,7 @@ public class PlayerActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         playSeq++;
+        pendingRetryOnResume = false;
         radioReconnectPending = false;
         if (repo != null) repo.removeObserver(contentObserver);
         handler.removeCallbacksAndMessages(null);
