@@ -188,13 +188,13 @@ app/src/test/java/com/iptv/player/   31 个 JVM 单测
 
 ## 已验证 / 未验证
 
-**已验证（1.56，versionCode 30）**：39 个 JVM 单测通过（新增 `RelayLinesTest` 8 个：URL query/片段保留、旧 `line` 替换、`active` 解析、单源选线失败回退判定）；`lintDebug` 0 error（119 个既有 warning，不阻断）；`assembleRelease`、R8 混淆与三版 APK 签名通过（证书 `0ffad53a…5f09eb`）；清单核对（`allowBackup=false`、`fullBackupContent=false`、`dataExtractionRules` 排除云备份与设备迁移、`api.x.ai` 强制 TLS、应用自有页面不导出）；三版产物：`FatCat-IPTV-1.56.apk` 2,813,223 字节 sha256 `56206d0e…6850`、`facai-tv-1.56.apk` 3,076,452 字节 sha256 `687c78fe…62f8`、`facai-cat-vip-1.56.apk` 3,068,239 字节 sha256 `81e712bb…dbfe`。
+**已验证（1.56，versionCode 30）**：39 个 JVM 单测通过（新增 `RelayLinesTest` 8 个：URL query/片段保留、旧 `line` 替换、`active` 解析、单源选线失败回退判定）；`lintDebug` 0 error（119 个既有 warning，不阻断）；`assembleRelease`、R8 混淆与 APK 签名通过（证书 `0ffad53a…5f09eb`）；清单核对（`allowBackup=false`、`fullBackupContent=false`、`dataExtractionRules` 排除云备份与设备迁移、`api.x.ai` 强制 TLS、应用自有页面不导出）；产物 `FatCat-IPTV-1.56.apk` 2,813,223 字节 sha256 `56206d0e…6850`；CI run `51961045639` 成功；v1.56 Release 资产已从页面重新下载核对，大小、SHA256 与签名一致。
 
 **真机验证（1.55，2026-12-26）**：同源代码、内置测试订阅的构建在手机 Xiaomi M332BF（Android 17）上验证赛事直播：CBA「吉林 vs 北控」的换源弹窗列出「自动选择 / 线路 1 / 线路 2」，选线路 2 后服务端线路切到所选 CDN，播放正常，切回自动恢复；平板 Xiaomi Pad 25079RPDCC 已装 1.55，未单独回归。公开空订阅包未单独真机启动。
 
 **真机验证（1.53，2026-12-24）**：同源代码、内置订阅的构建覆盖安装到 Xiaomi M332BF 与 Xiaomi Pad 25079RPDCC。手机：启动 153ms、1150 个频道；搜索 `CCTV` 返回 35 个带分组标签的频道；CCTV5体育 节目单 54 个节目，高亮并滚动到「正在播出 21:30-22:35 体育世界」；首个源失败后自动切到源 2/2 播放正常；CNR-1 中国之声广播页与频谱正常；保存 Grok Key 后重进可回显。平板：横屏 1149 个频道，节目单与 CCTV5体育 播放（换源 2/2、退出全屏、下一节目）正常；CNR-1 广播页横屏无重叠。公开包同版本两台设备均已覆盖安装，未单独启动。
 
-**未验证**：1.56 的审查修复（线路回退/刷新、URL 参数、UA/Referer、dataExtractionRules、lint 修复）已通过 JVM 单测、`lintDebug` 与三版 release 构建，尚未真机回归，CI 也尚未跑 1.56；1.55 的赛事直播选线路只有手机一次实测，平板与公开包未单独回归；1.53 中旧版明文 Grok Key 自动迁移（测试设备此前没有保存 Key）、音频焦点、隐藏栏不可点击、全屏退出方向、EPG 每 30 秒实时刷新、清空地址后的状态尚未做真机回归；广播断线/卡缓冲自动重连、HLS/连续音频流探测边界、GBK/gzip 订阅与 `#EXTVLCOPT` UA/Referer 源、缓存优先与后台条件刷新细节未逐项真机回归；Grok 摘要没有用真实 Key 跑过完整请求。
+**未验证**：1.56 的审查修复（线路回退/刷新、URL 参数、UA/Referer、dataExtractionRules、lint 修复）已通过 JVM 单测、`lintDebug`、release 构建与 CI，尚未真机回归；1.55 的赛事直播选线路只有手机一次实测，平板与公开包未单独回归；1.53 中旧版明文 Grok Key 自动迁移（测试设备此前没有保存 Key）、音频焦点、隐藏栏不可点击、全屏退出方向、EPG 每 30 秒实时刷新、清空地址后的状态尚未做真机回归；广播断线/卡缓冲自动重连、HLS/连续音频流探测边界、GBK/gzip 订阅与 `#EXTVLCOPT` UA/Referer 源、缓存优先与后台条件刷新细节未逐项真机回归；Grok 摘要没有用真实 Key 跑过完整请求。
 
 ## 更新日志
 
